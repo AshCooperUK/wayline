@@ -1,12 +1,12 @@
 # Wayline
 
-A dark, self-hosted dashboard for routing Docker applications through independent WireGuard tunnels. Built for CasaOS and regular Linux Docker Engine. Version 0.2.0 is a beta.
+A dark, self-hosted dashboard for routing Docker applications through independent WireGuard tunnels. Built for CasaOS and regular Linux Docker Engine. Version 0.2.1 is a beta.
 
 **Try the interface first.** Open `web/index.html` directly in a desktop browser. The file version uses simulated data in memory. The HTTPS dashboard talks to Docker. Never paste real keys into the demo.
 
 ## Community store
 
-Only install one Wayline instance. The community listing in [Apps/Wayline](Apps/Wayline/docker-compose.yml) targets `ghcr.io/ashcooperuk/wayline:0.2.0`. The store publishes HTTPS port 8787 on all interfaces. Restrict it to a trusted LAN. It stores data at `/DATA/AppData/wayline`. The source installation uses a separate named volume. Avoid switching installations without migrating data. Check required capabilities and mounts on your host.
+Only install one Wayline instance. The community listing in [Apps/Wayline](Apps/Wayline/docker-compose.yml) targets `ghcr.io/ashcooperuk/wayline:0.2.1`. The store publishes HTTPS port 8787 on all interfaces. Restrict it to a trusted LAN. It stores data at `/DATA/AppData/wayline`. The source installation uses a separate named volume. Avoid switching installations without migrating data. Check required capabilities and mounts on your host.
 
 ## Install on a CasaOS server
 
@@ -52,7 +52,7 @@ The command reads the existing token. It does not reset the password, rotate the
 ## Your first tunnel
 
 - Export a standard WireGuard client configuration from your provider. Use a dedicated key for this server. Drag the `.conf` onto the dashboard, click **Import config**, or paste the text. Name it and choose **Save & connect**. This adds a new profile. Use **WireGuard → Replace** to update an existing profile and keep its assignments.
-- Use one interface and one default peer, an IPv4 address, an IPv4 or hostname endpoint with port, and `AllowedIPs = 0.0.0.0/0`. Additional peers with distinct IPv4 routes and public keys are supported. The full-tunnel peer determines connection status. IPv6 fields alongside IPv4 are ignored. Outbound IPv6 is blocked on routed apps. The first IPv4 DNS server is used, defaulting to `1.1.1.1` inside the tunnel. Use IP addresses for DNS. MTU defaults to 1380 and keepalive to 25 seconds. ListenPort is ignored. Scripts, custom route tables, split tunnels and proprietary extensions are unsupported.
+- Use one interface and one default peer, an IPv4 address, an IPv4 or hostname endpoint with port, and `AllowedIPs = 0.0.0.0/0`. Additional peers with distinct IPv4 routes and public keys are supported. The full-tunnel peer determines connection status. IPv6 fields alongside IPv4 are ignored. Outbound IPv6 is blocked on routed apps. The first IPv4 DNS server is used, defaulting to `1.1.1.1` inside the tunnel. Use IP addresses for DNS. MTU defaults to 1380 and keepalive to 25 seconds. ListenPort is ignored. Recognized PostUp and PostDown policy rules for provider default routes are discarded. Wayline sets its own routes. Other scripts, custom route tables, split tunnels and proprietary extensions are unsupported.
 - Wait for **Connected**, then enable **Use VPN** beside an app. To route several, tick their boxes and choose **Route via VPN**. Review the impact, then confirm. VPN Guard starts on for new selections. Wait for the row to show **Via VPN**. A profile alone changes no existing app.
 - Multi-container Compose projects start collapsed. Click the stack name or chevron to see the individual service switches. The stack checkbox selects all eligible matching containers for a bulk action, including collapsed services. A partial check means only some are selected. Search and filters expand matching stacks. Summary rates, usage and connections count matching services with available statistics. Standalone containers keep their own rows.
 - Click the app name for its latest transfer totals, rates, TCP and UDP counts, packets, errors and drops. Click a numeric column to sort. The graph shows the sum of interface rates for currently VPN-routed apps in this browser session. Counters include local traffic, exclude loopback and reset when interfaces are recreated. Connections count established TCP sessions plus open UDP sockets. Activity keeps the last 150 changes in memory.

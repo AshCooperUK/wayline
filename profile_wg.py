@@ -4,6 +4,27 @@ import ipaddress
 import re
 
 
+def provider_routes(field, value):
+    """Recognize a narrow wg-quick policy template, never run or persist it."""
+    commands = value.strip().removesuffix(";").split(";")
+    operation = "add" if field == "postup" else "del"
+    for cmd in commands:
+        line = " ".join(cmd.split())
+        rule = re.fullmatch(r"ip -([46]) rule " + operation +
+                            r" from ([a-fA-F0-9.:/]+) table \d+ prio \d+", line)
+        route = re.fullmatch(r"ip -([46]) route add default via ([a-fA-F0-9.:]+)"
+                             r" dev [a-zA-Z0-9_.-]{1,15} table \d+", line)
+        match = rule or (route if operation == "add" else None)
+        if not match:
+            return False
+        try:
+            if ipaddress.ip_interface(match[2]).version != int(match[1]):
+                return False
+        except ValueError:
+            return False
+    return True
+
+
 def parse(raw, name):
     if not isinstance(raw, str) or not 0 < len(raw) <= 32768:
         raise ValueError("Choose a WireGuard configuration up to 32 KiB.")
@@ -12,6 +33,7 @@ def parse(raw, name):
     allowed = {"[interface]": {"address", "privatekey", "dns", "mtu", "listenport"},
                "[peer]": {"publickey", "presharedkey", "endpoint", "allowedips", "persistentkeepalive"}}
     interface, peers, section = {}, [], ""
+    managed_routes = False
     for n, line in enumerate(raw.lstrip("\ufeff").splitlines(), 1):
         line = line.split("#")[0].strip()
         if not line or line.startswith(";"):
@@ -30,6 +52,10 @@ def parse(raw, name):
             continue
         k, sep, val = line.partition("=")
         k, val = k.strip().lower(), val.strip()
+        if (section == "[interface]" and sep and k in ("postup", "postdown")
+                and provider_routes(k, val)):
+            managed_routes = True
+            continue
         if not sep or not val or k not in allowed.get(section, set()):
             raise ValueError(f"Unsupported setting on line {n}. Scripts and custom routes are disabled.")
         if k in data:
@@ -64,7 +90,7 @@ def parse(raw, name):
     mtu = data.get("mtu", "1380")
     if not valid(mtu, 1280, 1500):
         raise ValueError("Check MTU (1280-1500).")
-    return dict(name=name.strip(), address=str(address), dns=str(dns), mtu=int(mtu),
+    return dict(name=name.strip(), managed_routes=managed_routes, address=str(address), dns=str(dns), mtu=int(mtu),
                 private=data["privatekey"], **primary,
                 extra=[peer for peer in parsed if peer is not primary])
 
@@ -104,7 +130,11 @@ def valid(s, low, high):
 
 
 def public(profile):
-    return {k: profile[k] for k in ("name", "endpoint", "dns", "mtu", "address")} if profile else None
+    if not profile:
+        return None
+    result = {k: profile[k] for k in ("name", "endpoint", "dns", "mtu", "address")}
+    result["managedRoutes"] = profile.get("managed_routes", False)
+    return result
 
 
 def wire(profile):

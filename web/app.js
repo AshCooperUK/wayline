@@ -37,7 +37,7 @@ const profileName=id=>tunnel(id)?.profile.name||state.profile?.name||'Default';
 function profileList(){
  return tunnels().map(t=>`<article class="vpnrow"><div><small class="${t.status==='Connected'?'mint':'lite'}">${esc(t.status)}${t.id==='0'?' · Default':''}</small>
  <h3>${esc(t.profile.name)}</h3><p>${esc(t.exit?.ip||t.profile.address)} · ${esc([t.exit?.city,t.exit?.country].filter(Boolean).join(', ')||t.profile.endpoint)}</p>
- <small>DNS ${esc(t.profile.dns)} · ${state.apps.filter(a=>a.selected&&a.slot===t.id).length} assigned</small></div>
+ <small>DNS ${esc(t.profile.dns)} · ${state.apps.filter(a=>a.selected&&a.slot===t.id).length} assigned</small>${t.profile.managedRoutes?'<p>Wayline manages routing. Provider route commands were skipped.</p>':''}</div>
  <div class="flex">${btn('toggle:'+t.id,t.on?'Pause':'Connect','Power')+btn('replace:'+t.id,'Replace')+(t.id!=='0'?btn('remove:'+t.id,'Remove','','ghost'):'')}</div></article>`).join('')
 }
 function power(slot){
@@ -282,7 +282,7 @@ function render(){
 let editing='new';
 function importForm(file,slot='new'){
  editing=slot;
- show('Import WireGuard',`<p>${demo?'Offline demo. Use sample data only. ':''}${slot!=='new'?'This replaces '+esc(profileName(slot))+' for its assigned apps. ':state.profile?'Adds a separate tunnel. Existing routes stay unchanged. ':''}One peer must route all IPv4 traffic. Additional peers can have specific IPv4 routes.</p>
+ show('Import WireGuard',`<p>${demo?'Offline demo. Use sample data only. ':''}${slot!=='new'?'This replaces '+esc(profileName(slot))+' for its assigned apps. ':state.profile?'Adds a separate tunnel. Existing routes stay unchanged. ':''}One peer must route all IPv4 traffic. Wayline handles routing and skips recognised provider routing commands. Other scripts are disabled.</p>
  <label class="field">Profile name<input id="name" maxlength="60" placeholder="e.g. Amsterdam 01"></label>
  <label class="upload" tabindex="0" id="zone">${ico('Upload')}Drop your .conf file or click to browse<small>WireGuard configuration · up to 32 KiB</small><input hidden type="file" accept=".conf,.txt" id="file"></label>
  <div class="between" id="configSummary" hidden><span class="mint">Configuration loaded</span><button class="ghost" data-act="reveal">Show configuration</button></div><label class="field" id="configField">Or paste configuration<textarea id="config" rows="6" placeholder="[Interface]&#10;PrivateKey = …&#10;Address = …&#10;&#10;[Peer]" spellcheck="false" autocomplete="off"></textarea></label><small>Only the first IPv4 DNS is used. If omitted, DNS defaults to 1.1.1.1 through the tunnel.</small>
@@ -334,7 +334,7 @@ function settingsPanel(){
   <div class="between"><h3>Sign-in</h3><small class="mint">${enabled?'Password and token':'Token only'}</small></div>
   <p>${enabled?'Use either your password or the admin token to sign in.':'Set an optional password for everyday access.'} The admin token always works for recovery.</p>
   <div class="flex">${btn('password',enabled?'Change password':'Set password','LockKeyhole','primary')}${enabled?btn('removePassword','Remove password','','ghost'):''}</div>`;
- show('Settings',`<p>Wayline · 0.2.0 beta</p>${grid([['Appearance','Dark'],['Discovery','Automatic'],['Server',demo?'Offline demo':location.hostname],['Session',demo?'Simulated':'12 hours']])}${security}<div class="actions">${demo?btn('reset','Reset demo','RefreshCw'):btn('logout','Sign out','LogOut')}</div>`);
+ show('Settings',`<p>Wayline · 0.2.1 beta</p>${grid([['Appearance','Dark'],['Discovery','Automatic'],['Server',demo?'Offline demo':location.hostname],['Session',demo?'Simulated':'12 hours']])}${security}<div class="actions">${demo?btn('reset','Reset demo','RefreshCw'):btn('logout','Sign out','LogOut')}</div>`);
 }
 function passwordPanel(remove){
  const auth=state.auth;

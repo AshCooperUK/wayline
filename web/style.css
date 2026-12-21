@@ -230,3 +230,6 @@ td:nth-child(7){grid-column:4;grid-row:2}td:nth-child(8){display:block;grid-colu
 .history .axes{margin:10px 0 24px}
 @media(max-width:600px){nav{gap:3px}nav button{font-size:12px;gap:3px}nav button .ico{display:none}.casa-icon{width:33px;height:33px}.history select{width:100%}.history .metrics b{font-size:17px}}
 
+
+.history select,.field select{padding:9px 13px;border:1px solid #2c3b4e;border-radius:9px;background:#111a25;color:#e2edf5;font:inherit}
+.vpnrow>div{min-width:0}

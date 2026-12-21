@@ -55,6 +55,25 @@ class Release(unittest.TestCase):
             reports["1"]["status"] = "Paused"
             self.assertEqual(choose("0", "1", reports), "0")
 
+    def test_provider_policy_template(self):
+        from profile_wg import parse, wire, public
+        rules = ("PostUp = ip -4 rule add from 10.0.0.2 table 300 prio 1; "
+                 "ip -4 route add default via 10.0.0.1 dev pi0 table 300; "
+                 "ip -6 rule add from fd00::2 table 301 prio 1; "
+                 "ip -6 route add default via fd00::1 dev pi0 table 301;\n"
+                 "PostDown = ip -4 rule del from 10.0.0.2 table 300 prio 1; "
+                 "ip -6 rule del from fd00::2 table 301 prio 1;\n")
+        example = CONFIG.replace("[Peer]", rules + "[Peer]")
+        parsed = parse(example, "Provider")
+        self.assertTrue(public(parsed)["managedRoutes"])
+        self.assertNotIn("pi0", str(parsed))
+        self.assertNotIn("PostUp", wire(parsed))
+        for field in ["PostUp = echo test", "PreUp = echo test", "PostDown = ip link del eth0"]:
+            with self.assertRaises(ValueError):
+                parse(example.replace("[Peer]", field + "\n[Peer]"), "Provider")
+        with self.assertRaises(ValueError):
+            parse(example.replace("dev pi0", "dev pi0; echo test"), "Provider")
+
     def test_icon_fallback(self):
         rows = [dict(Names=["/"+str(i)], Id=str(i), Image="app", Labels={"icon": url},
                      HostConfig={"NetworkMode":"none"}, State="running", NetworkSettings={"Networks":{}})
