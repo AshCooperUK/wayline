@@ -1,0 +1,38 @@
+name: wayline
+services:
+  wayline:
+    image: ghcr.io/ashcooperuk/wayline:0.2.2@sha256:b55ea0ca790ec7594d0b087c1683eb7aadcf8701b1c7ae7c547ee694c355d5ec
+    container_name: wayline
+    restart: unless-stopped
+    labels:
+      io.wayline.gateway: "true"
+    cap_add:
+      - NET_ADMIN
+      - SYS_ADMIN
+    security_opt:
+      - no-new-privileges:true
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.ipv4.conf.all.rp_filter: "2"
+    ports:
+      - "8787:8787"
+    volumes:
+      - /DATA/AppData/wayline:/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/run/docker/netns:/run/netns:ro,rslave
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,ssl; urllib.request.urlopen('https://127.0.0.1:8787/',context=ssl._create_unverified_context(),timeout=4)"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 10s
+x-casaos:
+  main: wayline
+  id: uk.ashcooper.wayline
+  icon: https://raw.githubusercontent.com/AshCooperUK/wayline/main/dist/apps/uk.ashcooper.wayline/assets/icon.svg
+  version: "0.2.2"
+  title:
+    en_US: Wayline
+  scheme: https
+  port_map: "8787"
+  index: /

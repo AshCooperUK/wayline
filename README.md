@@ -6,6 +6,24 @@ A dark, self-hosted dashboard for routing Docker applications through independen
 
 ## Community store
 
+For CasaOS, open **App Store**, add this community source, then search for **Wayline** and choose **Install**.
+
+```text
+https://github.com/AshCooperUK/wayline/archive/refs/heads/main.zip
+```
+
+For ZimaOS v2 clients the [store metadata](https://raw.githubusercontent.com/AshCooperUK/wayline/main/dist/store.json) and [app index](https://raw.githubusercontent.com/AshCooperUK/wayline/main/dist/index.json) share this public base URL.
+
+```text
+https://raw.githubusercontent.com/AshCooperUK/wayline/main/dist
+```
+
+After installation, open Wayline from your dashboard and use the token printed by the following command.
+
+```sh
+docker exec wayline cat /data/admin-token
+```
+
 Only install one Wayline instance. The community listing in [Apps/Wayline](Apps/Wayline/docker-compose.yml) targets `ghcr.io/ashcooperuk/wayline:0.2.2`. The store publishes HTTPS port 8787 on all interfaces. Restrict it to a trusted LAN. It stores data at `/DATA/AppData/wayline`. The source installation uses a separate named volume. Avoid switching installations without migrating data. Check required capabilities and mounts on your host.
 
 ## Install on a CasaOS server
