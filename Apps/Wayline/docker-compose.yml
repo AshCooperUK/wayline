@@ -1,0 +1,60 @@
+name: wayline
+services:
+  wayline:
+    image: ghcr.io/ashcooperuk/wayline:0.2.0
+    container_name: wayline
+    restart: unless-stopped
+    labels:
+      io.wayline.gateway: "true"
+      icon: https://raw.githubusercontent.com/AshCooperUK/wayline/main/web/wayline.svg
+    cap_add:
+      - NET_ADMIN
+      - SYS_ADMIN
+    security_opt:
+      - no-new-privileges:true
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.ipv4.conf.all.rp_filter: "2"
+    ports:
+      - "8787:8787"
+    volumes:
+      - /DATA/AppData/wayline:/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/run/docker/netns:/run/netns:ro,rslave
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,ssl; urllib.request.urlopen('https://127.0.0.1:8787/',context=ssl._create_unverified_context(),timeout=4)"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 10s
+    x-casaos:
+      ports:
+        - container: "8787"
+          description:
+            en_US: Wayline HTTPS
+x-casaos:
+  main: wayline
+  id: uk.ashcooper.wayline
+  icon: https://raw.githubusercontent.com/AshCooperUK/wayline/main/web/wayline.svg
+  version: "0.2.0"
+  developer: AshCooperUK
+  author: AshCooperUK
+  repo: https://github.com/AshCooperUK/wayline
+  tagline:
+    en_US: Choose a WireGuard tunnel for each Docker app
+  architectures:
+    - amd64
+    - arm64
+  title:
+    en_US: Wayline
+  category: Network
+  description:
+    en_US: Route selected Docker bridge apps through WireGuard with optional per-app VPN Guard.
+  tips:
+    before_install:
+      en_US: "Trusted LAN only. Requires rootful Docker, WireGuard, NET_ADMIN, SYS_ADMIN and Docker socket access. Never run alongside another Wayline instance."
+    after_install:
+      en_US: "Use HTTPS on port 8787. Run docker exec wayline cat /data/admin-token for initial login."
+  scheme: https
+  port_map: "8787"
+  index: /

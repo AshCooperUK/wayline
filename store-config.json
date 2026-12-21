@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "store_id": "uk.ashcooper.wayline.store",
+  "name": {"en_US": "Wayline"},
+  "maintainer": "AshCooperUK",
+  "url": "https://github.com/AshCooperUK/wayline",
+  "icon": "https://raw.githubusercontent.com/AshCooperUK/wayline/main/web/wayline.svg"
+}

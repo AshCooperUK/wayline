@@ -1,0 +1,13 @@
+.env
+casaos-import.yaml
+*.conf
+*.pem
+*.key
+*.pyc
+__pycache__/
+settings.json
+admin-token
+password.hash
+
+*.sqlite*
+settings.pre-v2
