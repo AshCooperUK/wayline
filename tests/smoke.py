@@ -5,6 +5,7 @@ import secrets
 import subprocess as sp
 import sys
 import time
+import socket
 
 image = sys.argv[1] if len(sys.argv) > 1 else "wayline:local"
 prefix = "wltest-" + secrets.token_hex(4)
@@ -44,7 +45,10 @@ def main():
     docker("network", "create", prefix)
     try:
         start("peer", "--cap-add", "NET_ADMIN")
-        start("a")
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        start("a", "-p", f"127.0.0.1:{port}:8123", command=("python", "-m", "http.server", "8123"))
         # Start b after gateway startup to verify mount propagation.
         start("control")
         docker("run", "-d", "--network", "none", "--name", prefix+"strict",
@@ -104,7 +108,7 @@ call('routes',dict(names=[sys.argv[1]+'a',sys.argv[1]+'b'],enabled=True,guard=Tr
             expect(not probe(name, ip), name + " cannot connect directly")
         expect(probe("control", ip) and not probe("control", "192.0.2.1"), "control remains direct")
         webip = docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", prefix+"a")
-        docker("exec", "-d", prefix + "a", "python", "-m", "http.server", "8123")
+
         time.sleep(1)
         expect(probe("control", webip), "inbound Docker service still accepts connections")
         def request(op, body):
@@ -113,7 +117,10 @@ import urllib.request as u, ssl,sys,json,http.cookiejar as cj,pathlib
 client=u.build_opener(u.HTTPSHandler(context=ssl._create_unverified_context()),u.HTTPCookieProcessor(cj.CookieJar()))
 def call(op,body):
     r=u.Request('https://localhost:8787/api/'+op,json.dumps(body).encode() if body else None,{'Content-Type':'application/json','X-Wayline':'1'})
-    return json.load(client.open(r))
+    try:
+        return json.load(client.open(r))
+    except u.HTTPError as e:
+        raise RuntimeError(e.read().decode()) from None
 call("login",{"token":pathlib.Path("/data/admin-token").read_text().strip()})
 result=call(sys.argv[1],json.load(sys.stdin))
 if "apps" in result:
@@ -123,6 +130,47 @@ print(json.dumps(result))
         time.sleep(4)
         rows = request("state", None)
         expect(any(a["name"]==prefix+"b" and a["stats"]["tx"]>0 and a["stats"]["rx"]>0 for a in rows), "late discovery and traffic accounting")
+        def lan():
+            try:
+                with socket.create_connection(("127.0.0.1",port),timeout=2) as web:
+                    web.sendall(b"GET / HTTP/1.0\r\n\r\n")
+                    return b"200 OK" in web.recv(256)
+            except OSError:
+                return False
+        app = next(a for a in rows if a["name"] == prefix+"a")
+        identity = dict(id=app["id"], name=app["name"])
+        route = dict(names=[app["name"]], id=app["id"], enabled=True, guard=True, slot="0")
+        expect(lan() and not probe("peer","192.0.2.2"), "published port open and VPN inbound closed by default")
+        request("routes", dict(**route, twoWay=True))
+        time.sleep(4)
+        expect(probe("peer","192.0.2.2"), "inbound via selected VPN and symmetric replies")
+        docker("exec", "-d", prefix+"a", "python", "-c",
+               "import socket;s=socket.socket(2,2);s.bind(('0.0.0.0',17171));data,addr=s.recvfrom(32);s.sendto(data,addr)")
+        time.sleep(.5)
+        udp = inside("peer","python","-c","import socket;s=socket.socket(2,2);s.settimeout(3);s.sendto(b'echo',('192.0.2.2',17171));print(s.recv(32).decode())",check=False)
+        expect(udp=="echo","inbound UDP on an unpublished port")
+        request("routes", dict(**route, twoWay=False))
+        time.sleep(2)
+        expect(not probe("peer","192.0.2.2"), "disabling inbound closes the VPN port")
+        request("startup", dict(**identity, enabled=True))
+        time.sleep(5)
+        expect(lan(), "strict mode preserves LAN port")
+        expect(not probe("a",ip) and probe("a","probe.test"), "strict toggle routes outbound and DNS")
+        request("power",dict(on=False))
+        time.sleep(4)
+        expect(lan() and not probe("a",ip), "strict mode keeps LAN with VPN paused")
+        docker("restart","-t","1",prefix+"a")
+        time.sleep(4)
+        expect(lan() and not inside("a","ip","route","list","default"), "strict reboot has no default route and retains LAN")
+        request("power",dict(on=True))
+        time.sleep(6)
+        expect(lan() and probe("a","192.0.2.1") and not probe("a",ip), "strict app reconnects to VPN")
+        request("startup", dict(**identity, enabled=False))
+        time.sleep(5)
+        expect(lan() and probe("a","192.0.2.1") and not probe("a",ip), "toggle off restores Docker port and keeps Guard")
+        expect(docker("inspect","-f","{{.Id}}",prefix+"a")==app["id"], "app identity preserved")
+        if os.getenv("WL_FOCUSED"):
+            return
         request("routes", dict(names=[prefix+"b"],enabled=True,guard=False))
         request("power",dict(on=False))
         time.sleep(4)
@@ -173,11 +221,19 @@ dnsmasq --no-resolv --no-hosts --address=/probe.test/192.0.3.1 --pid-file=/tmp/d
                 break
             time.sleep(3)
         expect(probe("b","192.0.2.1"), "automatic return to primary")
+        request("startup", dict(**identity, enabled=True))
+        request("routes", dict(**route, twoWay=True))
+        time.sleep(5)
+        expect(probe("peer","192.0.2.2") and lan(), "simultaneous two-way VPN and strict LAN access")
         inside("gateway", "ip", "link", "del", "wlwg0")
         expect(not probe("a", ip) and not probe("b", ip), "no direct route after WireGuard loss")
         docker("stop", "-t", "2", prefix + "gateway")
         expect(not probe("a", ip) and not probe("b", ip), "guard survives gateway shutdown")
         expect(probe("control", ip), "control still direct after shutdown")
+        docker("restart","-t","1",prefix+"a")
+        time.sleep(2)
+        expect(lan() and not probe("a",ip) and not inside("a","ip","route","list","default"),
+               "toggle-protected restart has LAN only while Wayline is offline")
         docker("restart", prefix+"strict")
         expect(not inside("strict", "ip", "route") and not probe("strict",ip),
                "strict restart isolated while gateway offline")
@@ -189,9 +245,20 @@ dnsmasq --no-resolv --no-hosts --address=/probe.test/192.0.3.1 --pid-file=/tmp/d
             print(docker("logs", "--tail", "12", prefix + "gateway", check=False))
         raise
     finally:
+        if prefix+"gateway" in started:
+            docker("rm", "-f", prefix+"gateway", check=False)
+            started.remove(prefix+"gateway")
+        owner = docker("inspect","-f","{{.Id}}",prefix+"a",check=False)
+        isolated = []
+        if owner:
+            label = "label=io.wayline.isolation="+owner
+            for relay in docker("ps","-aq","--filter",label).split():
+                docker("rm","-f",relay,check=False)
+            isolated = docker("network","ls","-q","--filter",label).split()
         for name in reversed(started):
             docker("rm", "-f", name, check=False)
-        docker("network", "rm", prefix, check=False)
+        for name in [*isolated, prefix]:
+            docker("network", "rm", name, check=False)
 
 
 if __name__ == "__main__":

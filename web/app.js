@@ -46,23 +46,48 @@ function power(slot){
  return confirmChange('Pause '+t.profile.name+'?','This pauses the primary even if a backup is configured. Guarded apps will be blocked. Apps with Guard off will use the normal connection.','Pause tunnel',()=>change('power',{slot,on:false}))
 }
 function routing(names){
- const a=state.apps.find(a=>a.name===names[0]), primary=a?.slot||'0';
+ const a=state.apps.find(a=>a.name===names[0]), primary=a?.slot||'0', single=names.length===1;
  const options=selected=>tunnels().map(t=>`<option value="${t.id}" ${t.id===selected?'selected':''}>${esc(t.profile.name)} · ${esc(t.status)}</option>`).join('');
+ const inbound=single?`<div class="inbound">
+ <div class="between"><div><h3 id="twLabel">Two-way VPN</h3><small>All inbound TCP and UDP ports</small></div>
+ <button class="switch" type="button" role="switch" aria-labelledby="twLabel" aria-checked="${!!a.twoWay}" id="twoWay"></button></div>
+ <p id="twInfo"></p></div>`:'<p>Set two-way access individually in each app. Changing the primary removes its old inbound assignment.</p>';
  show('Choose VPN route',`<p>${esc(names.join(', '))}</p>
  <label class="field">Primary VPN<select id="primaryVPN">${options(primary)}</select></label>
- <label class="field">Automatic failover<select id="backupVPN"><option value="">Off</option>${options(names.length===1?a?.backup:'')}</select></label>
- <p>Guard stays on. If the primary fails, Wayline uses the connected backup and returns when the primary recovers. Pausing the primary blocks traffic.</p>
+ <label class="field">Automatic failover<select id="backupVPN"><option value="">Off</option>${options(single?a?.backup:'')}</select></label>
+ <p>Guard stays on. Outbound traffic returns to the primary after recovery. Pausing the primary blocks traffic.</p>
+ ${inbound}
  <div class="actions">${btn('close','Cancel')+btn('confirm','Enable VPN + Guard','ShieldCheck','primary')}</div>`,
- ()=>change('routes',{names,enabled:true,guard:true,slot:$('primaryVPN').value,backup:$('backupVPN').value}));
+ ()=>change('routes',{names,enabled:true,guard:true,slot:$('primaryVPN').value,backup:$('backupVPN').value,
+ ...(single?{twoWay:$('twoWay').getAttribute('aria-checked')==='true',id:a.id}:{})}));
+ const toggle=$('twoWay');
+ const describe=()=>{
+  if(!single)return;
+  const owner=state.apps.find(b=>b.twoWay&&b.slot===$('primaryVPN').value&&b.name!==a.name);
+  toggle.disabled=!!owner;
+  if(owner)toggle.setAttribute('aria-checked','false');
+  const on=toggle.getAttribute('aria-checked')==='true';
+  $('twInfo').className=on?'warn':'';
+  $('twInfo').textContent=owner?'All ports are assigned to '+owner.name+'. Turn off two-way access there first.':on?
+   'Anyone who can reach this VPN address could access every listening TCP and UDP service in this app, including unpublished admin ports. Only the primary accepts inbound traffic. Your provider must support it.':
+   'Outbound only. One app per VPN profile can accept incoming connections.';
+  modal.querySelector('[data-act="confirm"]').textContent=on?'Allow all VPN ports':'Enable VPN + Guard'
+ };
+ if(toggle)toggle.onclick=()=>{toggle.setAttribute('aria-checked',String(toggle.getAttribute('aria-checked')!=='true'));describe()};
  const restrict=()=>{for(const o of $('backupVPN').options){o.disabled=o.value===$('primaryVPN').value;if(o.disabled&&o.selected)$('backupVPN').value=''}};
- $('primaryVPN').onchange=restrict;restrict()
+ $('primaryVPN').onchange=()=>{restrict();toggle?.setAttribute('aria-checked','false');describe()};restrict();describe()
 }
-function startup(){
- show('Strict startup',`<p>For an app that only needs outbound access, edit its Compose service and recreate it with this setting.</p>
- <div class="recovery"><code>network_mode: "none"</code></div>
- <p>Remove networks and published ports first. Save any data outside the container before recreation. Docker starts it with only loopback and Wayline adds a VPN route when connected. Select the app here and enable VPN Guard.</p>
- <p>Direct fallback, inbound web ports and Docker service discovery are unavailable in this mode. Existing bridge apps still have a startup window.</p><div class="actions">${btn('close','Done','','primary')}</div>`)
+function startup(a){
+ if(!a)return show('Strict startup',`<p>Open an app’s details and turn on Strict startup. Wayline isolates the app from Docker’s internet route and keeps its existing LAN ports available through a private relay.</p><p>Strict mode applies to this container, including restarts. Turn it off before updates that recreate the container, then enable it for the new container.</p>`);
+ if(a.mode==='none')return show('Isolated by Docker','<p>This app was created with networking disabled. It already starts offline and has no original published ports to restore.</p>');
+ if(!a.selected||!a.guard)return show('Enable VPN Guard first',`<p>Choose a VPN with Guard on, then turn on strict startup when the route is ready.</p><div class="actions">${btn('close','Cancel')+btn('assign:'+state.apps.indexOf(a),'Choose VPN','Cable','primary')}</div>`);
+ const on=!a.managed;
+ return confirmChange(on?'Enable strict startup?':'Restore Docker networking?',a.name+' · '+(on?
+  'Wayline moves this container to an isolated network and relays its published IPv4 ports for LAN access. Connections may briefly drop. Other Docker services will lose direct access. Turn this off before replacing the container.':
+  'Wayline restores the original networks and published ports. VPN Guard stays on, but the next startup can use direct internet before Wayline attaches.'),
+  on?'Enable strict startup':'Restore networks',()=>change('startup',{name:a.name,id:a.id,enabled:on}))
 }
+
 async function verifyApp(a){
  show('Verify IP & DNS',`<p>Checking ${esc(a.name)} through its current network namespace…</p>`);
  const panel=modal.firstElementChild;
@@ -220,7 +245,7 @@ function stackRow(g){
  </tr>`
 }
 function serviceRow(a,group){
- const i=state.apps.indexOf(a), label=a.reason?a.state==='running'?'Unsupported':a.reason:a.route==='VPN'?((a.backup&&a.active===a.backup?'Backup · ':a.strict?'Strict · ':'Via VPN · ')+profileName(a.active)):a.route;
+ const i=state.apps.indexOf(a), label=a.reason?a.state==='running'?'Unsupported':a.reason:a.route==='VPN'?((a.accepting?'Two-way · ':a.backup&&a.active===a.backup?'Backup · ':a.strict?'Strict · ':'Via VPN · ')+profileName(a.active)):a.route;
  const nested=group.stack;
  let name=a.name;
  if(nested&&a.service&&group.members.filter(b=>b.service===a.service).length===1){
@@ -252,7 +277,7 @@ function details(a){
  const s=a.stats,i=state.apps.indexOf(a);
  const route=[
   ['Route',a.route],['Active VPN',a.route==='VPN'?profileName(a.active):'—'],
-  ['VPN Guard',a.guard?(a.route==='VPN'||a.route==='Blocked'?'On':'Requested'):'Off'],['Startup',a.strict?'Strict':'Standard'],
+  ['VPN Guard',a.guard?(a.route==='VPN'||a.route==='Blocked'?'On':'Requested'):'Off'],['Startup',a.strict?(a.lan?'Strict + LAN':'Strict'):'Standard'],
   ['Primary VPN',a.selected?profileName(a.slot):'—'],['Failover',a.backup?profileName(a.backup):'Off'],
   ['State',a.state],['Network',a.networks.join(', ')||a.mode]
  ];
@@ -261,15 +286,15 @@ function details(a){
   ['TCP established',s.tcp],['UDP sockets',s.udp],['Packets received',s.packetsIn.toLocaleString()],['Packets sent',s.packetsOut.toLocaleString()]
  ]:[];
  show(a.name,`<section class="app-details" data-container="${esc(a.name)}">
- <p class="detail-image">${esc(a.image)}</p>
+ <p class="detail-image">${esc(a.image)}${a.twoWay?'<span class="direction">'+(a.accepting?'Two-way VPN · All ports':'Inbound paused')+'</span>':''}</p>
  ${a.reason||a.error?`<div class="notice">${esc(a.reason||a.error)}</div>`:''}
  ${grid(route)}
  ${s?`<div class="between detail-heading"><h3>Traffic</h3><small>${s.drops.toLocaleString()} dropped packets &nbsp;·&nbsp; ${s.errors.toLocaleString()} interface errors</small></div>
  ${grid(usage)}<small>All non-loopback interfaces · Counters reset when an interface is recreated.</small>`:''}
- <div class="actions">${btn('startup','Strict startup','ShieldCheck')+btn('usage:'+i,'History','Activity')+(a.route==='VPN'?btn('verify:'+i,'Verify IP & DNS','Globe'):'')+(!a.reason&&state.profile?btn('assign:'+i,'Choose VPN','Cable','primary'):'')}</div></section>`)
+ <div class="actions">${`<button role="switch" aria-checked="${!!a.strict}" class="strict-toggle" data-act="startup" ${a.reason?'disabled':''}>Strict startup<span class="switch" aria-checked="${!!a.strict}"></span></button>`+btn('usage:'+i,'History','Activity')+(a.route==='VPN'?btn('verify:'+i,'Verify IP & DNS','Globe'):'')+(!a.reason&&state.profile?btn('assign:'+i,'Choose VPN','Cable','primary'):'')}</div></section>`)
 }
 
-const guardText='VPN Guard blocks direct egress while attached. Bridge apps can send traffic before Wayline starts. Strict startup requires network_mode: none. VPN routing replaces Docker DNS and blocks outbound IPv6.';
+const guardText='VPN Guard blocks direct egress while attached. Bridge apps can send traffic before Wayline starts. Turn on Strict startup in the app details to isolate it before it starts and keep its published LAN ports. VPN routing replaces Docker DNS and blocks outbound IPv6.';
 function render(){
  if(!state)return;
  let p=state.profile, all=state.apps, vpn=all.filter(a=>a.route==='VPN').length, guarded=all.filter(a=>a.guard&&!a.reason&&!a.error).length;
@@ -351,7 +376,7 @@ function settingsPanel(){
   <div class="between"><h3>Sign-in</h3><small class="mint">${enabled?'Password and token':'Token only'}</small></div>
   <p>${enabled?'Use either your password or the admin token to sign in.':'Set an optional password for everyday access.'} The admin token always works for recovery.</p>
   <div class="flex">${btn('password',enabled?'Change password':'Set password','LockKeyhole','primary')}${enabled?btn('removePassword','Remove password','','ghost'):''}</div>`;
- show('Settings',`<p>Wayline · 0.2.2 beta</p>${grid([['Appearance','Dark'],['Discovery','Automatic'],['Server',demo?'Offline demo':location.hostname],['Session',demo?'Simulated':'12 hours']])}${security}<div class="actions">${demo?btn('reset','Reset demo','RefreshCw'):btn('logout','Sign out','LogOut')}</div>`);
+ show('Settings',`<p>Wayline · 0.3.0 beta</p>${grid([['Appearance','Dark'],['Discovery','Automatic'],['Server',demo?'Offline demo':location.hostname],['Session',demo?'Simulated':'12 hours']])}${security}<div class="actions">${demo?btn('reset','Reset demo','RefreshCw'):btn('logout','Sign out','LogOut')}</div>`);
 }
 function passwordPanel(remove){
  const auth=state.auth;
@@ -422,13 +447,14 @@ async function refresh(){
 async function change(op,data){
  const result=await api(op,data);if(!result)return;
  chosen.clear();modal.close();if(op==='logout'){login();return}
- toast(demo?'Demo updated':'Request saved. Checking the route…');
+ toast(demo?'Demo updated':op==='startup'?data.enabled?'Strict startup enabled':'Docker networks restored':'Request saved. Checking the route…');
  await refresh();if(!demo)setTimeout(refresh,1100)
 }
 function routes(names,enabled,guard=true,guardOnly=false){
  if(enabled&&!state.profile)return importForm();
  if(enabled&&!guardOnly&&tunnels().length>1)return routing(names);
  if(enabled&&!guard&&state.apps.some(a=>names.includes(a.name)&&(a.strict||a.backup)))return toast('Strict startup and automatic failover require Guard.');
+ if(!enabled&&state.apps.some(a=>names.includes(a.name)&&a.managed))return toast('Turn off Strict startup first to restore the original networks.');
  if(!enabled&&state.apps.some(a=>names.includes(a.name)&&a.strict))return confirmChange('Remove VPN route?','Strict apps will remain isolated. Bridge apps will use direct networking.','Remove route',()=>change('routes',{names,enabled:false,guard:false}));
  let action=()=>change('routes',{names,enabled,guard});
  if(enabled&&guard&&guardOnly)return action();
@@ -445,7 +471,7 @@ document.addEventListener('click',async e=>{
   if(op==='close')return modal.close();
   if(op==='confirm'){b.disabled=true;return await dialogAction()}
   if(op==='page'){page=id;render();return}
-  if(op==='startup')return startup();
+  if(op==='startup')return startup(a);
   if(op==='toggle')return await power(id);
   if(op==='replace')return importForm(null,id);
   if(op==='remove')return confirmChange('Remove profile?',profileName(id),'Remove',()=>change('remove',{slot:id}));
@@ -525,7 +551,7 @@ function simulate(op,data){
   for(const a of state.apps){a.active=a.slot='0';a.backup=''}
  }
  if(op==='history')return {points:Array.from({length:{day:24,week:7,month:30}[data.period]},(_,i)=>({time:now-({day:23,week:6,month:29}[data.period]-i)*(data.period==='day'?3600:86400),rx:Math.floor(3e9*(1+Math.sin(i*3.1+.4))),tx:Math.floor(1e9*(1+Math.cos(i*2.4)))}))};
- if(op==='verify')return {forwarded:true,ip:'203.0.113.42',expected:'203.0.113.42',resolver:'192.0.2.23',reference:'192.0.2.23',dns:'127.0.0.11',upstream:state.profile.dns,time:now};
+ if(op==='verify')return {forwarded:true,ip:'203.0.113.42',expected:'203.0.113.42',resolver:'192.0.3.03',reference:'192.0.3.03',dns:'127.0.0.11',upstream:state.profile.dns,time:now};
  if(op==='remove')state.tunnels=state.tunnels.filter(t=>t.id!==data.slot);
  if(op==='profile'){
   if(!data.config.includes('[Interface]')||!data.config.includes('[Peer]'))throw Error('Include [Interface] and [Peer] in the sample profile.');
@@ -534,7 +560,11 @@ function simulate(op,data){
   else tunnel(data.slot).profile=profile;
   if(data.slot==='0'){state.profile=profile;state.since=now;state.on=true}
  }
- if(op==='routes')for(let a of state.apps.filter(a=>data.names.includes(a.name))){if(data.slot){a.slot=a.active=data.slot;a.backup=data.backup}a.selected=data.enabled;a.guard=a.selected&&data.guard}
+ if(op==='startup'){
+  const a=state.apps.find(v=>v.name===data.name);
+  a.strict=a.managed=a.lan=data.enabled
+ }
+ if(op==='routes')for(let a of state.apps.filter(a=>data.names.includes(a.name))){a.twoWay=data.enabled&&data.guard&&!!data.twoWay;a.accepting=a.twoWay;if(data.slot){a.slot=a.active=data.slot;a.backup=data.backup}a.selected=data.enabled;a.guard=a.selected&&data.guard}
  if(op==='power'){const t=tunnel(data.slot);t.on=data.on;t.status=t.on?'Connected':'Paused';if(t.id==='0'){state.on=data.on;state.since=data.on?now:0}}
  if(op!=='state')state.events.unshift({time:now,message:op==='routes'?data.names.join(', ')+' · '+(data.enabled?data.guard?'VPN + Guard':'VPN, fallback allowed':'Direct'):op==='power'?state.on?'Tunnel connected':'Tunnel paused':'Profile imported'});
  state.exit=state.on?{status:'ready',ip:'203.0.113.42',city:'Amsterdam',country:'Netherlands',checked:now}:null;

@@ -86,7 +86,7 @@ def inventory():
 def namespace(item):
     detail = docker("/containers/" + item["id"] + "/json")
     key = detail["NetworkSettings"]["SandboxKey"].split("/")[-1]
-    if ((detail["HostConfig"]["NetworkMode"] == "none") != item.get("strict", False)
+    if ((detail["HostConfig"]["NetworkMode"] == "none") != (item["mode"] == "none")
             or not re.fullmatch("[0-9a-f]{12,64}", key) or not detail["State"]["Running"]
             or detail["HostConfig"]["NetworkMode"].startswith(("host", "container:"))
             or detail["HostConfig"]["Privileged"] or
@@ -147,7 +147,12 @@ table inet wl_gateway {
  chain transit {
   type filter hook forward priority filter; policy drop;
   iifname "wlv*" oifname "wlwg*" meta nfproto ipv4 accept
-  iifname "wlwg*" oifname "wlv*" ct state established,related accept
+  iifname "wlwg*" oifname "wlv*" ct direction reply ct state established,related accept
+  # INBOUND
+ }
+ chain inbound_nat {
+  type nat hook prerouting priority dstnat; policy accept;
+  # FORWARDS
  }
  chain wl_snat {
   type nat hook postrouting priority srcnat; policy accept;
@@ -155,6 +160,20 @@ table inet wl_gateway {
  }
 }
 """
+
+
+def forwarding(routes):
+    destinations, allow = [], []
+    for dev, veth, local, client in sorted(routes):
+        if not re.fullmatch("wlwg[0-9]{1,2}", dev) or not re.fullmatch("wlv[a-f0-9]{11}", veth):
+            raise Failure("Unexpected interface in the inbound rules.")
+        ip = ipaddress.IPv4Address(client)
+        destinations.append(f'iifname "{dev}" ip daddr {ipaddress.IPv4Address(local)} '
+                            f'meta l4proto {{ tcp, udp }} counter dnat ip to {ip}')
+        allow.append(f'iifname "{dev}" oifname "{veth}" ip daddr {ip} '
+                     'ct status dnat meta l4proto { tcp, udp } counter accept')
+    rules = GATEWAY.replace("# FORWARDS", "\n  ".join(destinations)).replace("# INBOUND", "\n  ".join(allow))
+    run(["nft", "-f", "-"], rules)
 
 
 def firewall(dns, mtu):
@@ -172,14 +191,20 @@ table inet wl_guard {{
   ip daddr 127.0.0.0/8 meta l4proto {{ udp, tcp }} th dport 53 dnat ip to 127.0.0.1:53647
   ip daddr != 127.0.0.0/8 meta l4proto {{ udp, tcp }} th dport 53 dnat ip to {dns}
  }}
+ chain remember_inbound {{
+  type filter hook prerouting priority mangle; policy accept;
+  iifname "{DEV}" ct direction original ct mark set {MARK}
+ }}
  chain select_path {{
   type route hook output priority -90; policy accept;
+  ct direction reply ct mark {MARK} meta mark set {MARK} return
   ct direction reply return
   ip daddr != 127.0.0.0/8 counter meta mark set {MARK}
  }}
  chain deny_direct {{
   type filter hook postrouting priority filter; policy drop;
   oifname "{DEV}" meta nfproto ipv4 tcp flags & syn == syn tcp option maxseg size > {mss} tcp option maxseg size set {mss} counter
+  ct direction reply ct mark {MARK} oifname != "{DEV}" drop
   ct direction reply accept
   ip daddr 127.0.0.11 drop
   oifname "lo" accept
@@ -301,6 +326,7 @@ class Link:
             return
         addr = ipaddress.IPv4Address("198.18.0.0") + 4 * index
         gateway, client = str(addr + 1), str(addr + 2)
+        self.client = client
         run(["ip", "link", "add", self.dev, "type", "veth", "peer", "name", DEV, "netns", self.key])
         run(["ip", "addr", "add", gateway + "/30", "dev", self.dev])
         mtu = str(profile["mtu"])

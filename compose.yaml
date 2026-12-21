@@ -40,12 +40,12 @@ x-casaos:
   main: wayline
   id: uk.ashcooper.wayline
   icon: https://raw.githubusercontent.com/AshCooperUK/wayline/main/web/wayline.svg
-  version: "0.2.2"
-  developer: AshCooperUK
+  version: "0.3.0"
+  developer: Wayline (AshCooperUK)
   author: AshCooperUK
   repo: https://github.com/AshCooperUK/wayline
   tagline:
-    en_US: Choose a WireGuard tunnel for each Docker app
+    en_US: WireGuard VPN routing and leak checks for Docker apps
   architectures:
     - amd64
     - arm64
@@ -53,7 +53,7 @@ x-casaos:
     en_US: Wayline
   category: Network
   description:
-    en_US: Route selected Docker bridge apps through WireGuard with optional per-app VPN Guard.
+    en_US: Route Docker apps through a WireGuard VPN with strict startup, LAN access, optional inbound ports, failover and usage history.
   scheme: https
   port_map: "8787"
   index: /

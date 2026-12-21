@@ -264,3 +264,12 @@ body:has(dialog[open]){overflow:hidden}
  .app-details .actions button{font-size:12px;width:100%;gap:5px;padding:9px 5px}
 }
 
+
+.inbound{margin-top:16px;border:1px solid var(--line);padding:15px;border-radius:12px;background:#0d141e}
+.inbound h3{margin:0 0 2px}.inbound p{margin:10px 0 0;font-size:13px}
+.inbound .switch,.strict-toggle .switch{flex:none}
+.direction{color:var(--mint);margin-left:14px;font-size:12px}
+.strict-toggle .switch{transform:scale(.86)}
+.strict-toggle[aria-checked=true]{background:#11302b;border-color:#29695d;color:var(--mint)}
+@media(max-width:420px){.strict-toggle .switch{width:30px;height:18px}.strict-toggle .switch:before{top:2px;left:2px}.strict-toggle .switch[aria-checked=true]:before{transform:translateX(12px)}}
+

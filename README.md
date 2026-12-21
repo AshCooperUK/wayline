@@ -1,6 +1,6 @@
 # Wayline
 
-A dark, self-hosted dashboard for routing Docker applications through independent WireGuard tunnels. Built for CasaOS and regular Linux Docker Engine. Version 0.2.2 is a beta.
+A dark, self-hosted dashboard for routing Docker applications through independent WireGuard tunnels. Built for CasaOS and regular Linux Docker Engine. Version 0.3.0 is a beta.
 
 **Try the interface first.** Open `web/index.html` directly in a desktop browser. The file version uses simulated data in memory. The HTTPS dashboard talks to Docker. Never paste real keys into the demo.
 
@@ -24,7 +24,7 @@ After installation, open Wayline from your dashboard and use the token printed b
 docker exec wayline cat /data/admin-token
 ```
 
-Only install one Wayline instance. The community listing in [Apps/Wayline](Apps/Wayline/docker-compose.yml) targets `ghcr.io/ashcooperuk/wayline:0.2.2`. The store publishes HTTPS port 8787 on all interfaces. Restrict it to a trusted LAN. It stores data at `/DATA/AppData/wayline`. The source installation uses a separate named volume. Avoid switching installations without migrating data. Check required capabilities and mounts on your host.
+Only install one Wayline instance. The community listing in [Apps/Wayline](Apps/Wayline/docker-compose.yml) targets `ghcr.io/ashcooperuk/wayline:0.3.0`. The store publishes HTTPS port 8787 on all interfaces. Restrict it to a trusted LAN. It stores data at `/DATA/AppData/wayline`. The source installation uses a separate named volume. Avoid switching installations without migrating data. Check required capabilities and mounts on your host.
 
 ## Install on a CasaOS server
 
@@ -82,20 +82,27 @@ Add up to 16 profiles. The first is the default for new routes and upgrades. Ope
 
 Automatic failover is off until a different backup is chosen for an app. With failover enabled Guard is required. A setup error, a missing first handshake after 30 seconds or a handshake older than 190 seconds selects a connected backup. A fresh primary handshake restores the primary route. Both paths can interrupt existing connections. Manually pausing a primary blocks guarded traffic. A provider that still handshakes during an internet outage may not trigger failover.
 
-## Strict startup for outbound-only containers
+## Strict startup with local access
 
-Set [Docker network mode none](https://docs.docker.com/engine/network/drivers/none/) on the app service before creating it. Remove its networks and ports. For example,
+1. Select a running app, choose its VPN and enable Guard. Wait for **Via VPN** or **Blocked**.
+2. Open the app details, switch on **Strict startup** and confirm. The app keeps its Docker ID, data and published LAN ports. Connections can briefly drop during the move.
+3. Open the original LAN address and use **Verify IP & DNS** to check outbound access. Strict startup and two-way VPN access are independent settings.
+4. Turn the switch off to restore the saved Docker networks. Guard stays enabled. Turn strict startup off before replacing or updating the app or removing Wayline.
 
-```yaml
-services:
-  worker:
-    image: alpine:3.22
-    container_name: example-worker
-    network_mode: none
-    command: ["sleep", "infinity"]
-```
+On Docker Engine 28+ Wayline saves the original bridge endpoints, attaches a private [internal Docker network](https://docs.docker.com/reference/cli/docker/network/create/#network-internal-mode---internal) in isolated gateway mode and disconnects the ordinary bridges. The app starts without a Docker internet route even while Wayline is offline. When the VPN connects, Wayline supplies the tunnel route. Existing containers created with network mode none stay isolated and have no original published ports to restore.
 
-Back up any nonpersistent data before recreating a service. Enable the VPN in Wayline for the new container. Docker creates only loopback, so it has no ordinary internet path while starting or when Wayline is offline. Wayline adds a VPN-only interface on connection. Removing its VPN assignment leaves it isolated. This mode does not support direct fallback, published ports or service discovery. Reverting to a bridge requires recreation. Wayline never rewrites existing stacks.
+For apps with fixed published TCP or UDP ports, an unprivileged relay uses the same Wayline image without the Docker socket, host mounts or Linux capabilities. It publishes the original IPv4 LAN ports, accepts private, loopback, link-local and shared-address clients, and connects only to the app on its isolated network. The app sees the relay address. Check app authentication and trusted-proxy settings. Upstream proxies and NAT can make a remote client appear local. Keep WAN forwards to administration pages disabled.
+
+This mode does not preserve Docker service discovery, direct network dependencies, dynamic host ports, explicit IPv6 bindings, public host addresses or legacy Docker links. It supports up to 256 TCP/UDP port mappings. Restoring dynamic bridge addresses can assign a different IP. Strict startup covers restarts of the enrolled container. An external tool that recreates it or adds another network can bypass its isolation. A replacement needs fresh enrolment. Keep the Wayline data volume until the original networks are restored.
+
+## Two-way VPN
+
+Open **App details → Choose VPN**, pick a primary profile and enable **Two-way VPN**. Read the warning and choose **Allow all VPN ports**. The setting defaults to off. Only one app per profile can own all inbound ports. Other apps may continue using the same profile for outbound traffic.
+
+This forwards incoming IPv4 TCP and UDP traffic addressed to that WireGuard interface to the same port on the selected container. The provider or remote WireGuard gateway must actually route inbound traffic to the tunnel. A public-looking exit IP alone does not establish reachability. A provider that forwards only selected ports will still limit inbound access. A service must listen on the container’s VPN interface or all addresses.
+
+**This exposes every listening service to anyone who can reach the VPN address**, even when Docker does not publish its port. Restrict remote access at the peer or provider and secure each service. No router or provider settings are changed. To turn access off, disable the switch and save. Pausing the primary or switching to a failover tunnel suspends inbound routing. Replacing the profile, changing the assigned primary, disabling Guard or deleting the enrolled container removes the grant. An external reachability test from an authorised peer is recommended.
+
 
 ## Verification and usage
 
@@ -117,13 +124,13 @@ Wayline polls Docker every three seconds plus scan time. It remembers selections
 
 While attached, nftables in the application namespace permits local loopback, replies to incoming traffic and new IPv4 egress only via the Wayline link. A dedicated virtual Ethernet pair carries the traffic to the gateway's own network namespace. The gateway forwards that traffic only over WireGuard. TCP handshakes on the app's VPN link advertise at most 1280 bytes of payload or the configured MTU minus 40, whichever is smaller. This prevents large HTTPS replies from stalling on the tunnel. Losing the tunnel or the gateway leaves the app-side guard in place. No host-wide routing rules are installed. DNS requests on port 53 are redirected through the selected resolver. Expect Docker service names and outbound LAN connections to stop working. Published web interfaces can still accept inbound connections. Direct IP connections already open before selection may break.
 
-**Bridge applications have a startup window.** Docker can start the app before Wayline installs its rules. This applies at boot, on restart, on update and during initial enrollment. A new namespace can have direct internet until the next successful scan. An offline controller cannot protect a newly started app. Use strict mode for isolated startup. This software is unsuitable for hostile containers, raw packet traffic, local proxies or an absolute privacy guarantee. Test with a disposable app first. The public IP check measures the gateway. Test individual apps separately to verify their routing.
+**Standard bridge applications have a startup window.** Docker can start the app before Wayline installs its rules. This applies at boot, on restart, on update and during initial enrollment. A new namespace can have direct internet until the next successful scan. An offline controller cannot protect a newly started app. Use strict mode for isolated startup. This software is unsuitable for hostile containers, raw packet traffic, local proxies or an absolute privacy guarantee. Test with a disposable app first. The public IP check measures the gateway. Test individual apps separately to verify their routing.
 
 Guard off allows direct fallback after pause, setup failure or missing/stale handshakes (190 seconds). A dead controller cannot restore fallback. A keepalive probe goes to the configured resolver through WireGuard approximately every 25 seconds. Endpoint hostname resolution uses the gateway's ordinary network. The gateway reserves `198.18.0.0/15` for point-to-point links, routing tables 51876–51891, priority 11876, mark `0x574c`, app device `wltun0`, nft table `inet wl_guard` and loopback DNS port 53647. Avoid overlapping networks or conflicting VPN tools.
 
 ## Security and recovery
 
-This service has powerful privileges. Docker socket access can confer control of the host even through a read-only bind mount. Wayline reads Docker inventory, container details and the selected app’s /etc/resolv.conf via the Docker archive endpoint when verifying DNS. A compromised service could do more. `SYS_ADMIN` is needed to enter network namespaces and `NET_ADMIN` for links, routes and filtering. Keep the UI on a trusted management network. Do not expose it to the public internet. See [Docker daemon access](https://docs.docker.com/engine/security/protect-access/) and [Docker networking](https://docs.docker.com/engine/network/).
+This service has powerful privileges. Docker socket access can confer control of the host even through a read-only bind mount. Wayline reads Docker inventory and container details. It reads the selected app’s /etc/resolv.conf when verifying DNS. Strict startup uses the Docker API to change network attachments, create and retire private networks and operate LAN relay containers. A compromised service could do more. `SYS_ADMIN` is needed to enter network namespaces and `NET_ADMIN` for links, routes and filtering. Keep the UI on a trusted management network. Do not expose it to the public internet. See [Docker daemon access](https://docs.docker.com/engine/security/protect-access/) and [Docker networking](https://docs.docker.com/engine/network/).
 
 The named Docker volume contains the WireGuard configuration, admin token and TLS key as restricted plaintext files. Protect that volume and backups. Private keys are never returned by the dashboard API. The image does not run uploaded scripts. Logs omit configuration text. Replace `cert.pem` and `key.pem` under `/data` with your own matching certificate and key if desired, then restart. To rotate a token, replace `/data/admin-token` with a long random token and restart the container. Restarting the controller invalidates existing sessions.
 
@@ -140,8 +147,9 @@ Run these commands in the source folder. The smoke test needs Python 3 and Docke
 docker build -t wayline:local .
 docker run --rm -v "$PWD/tests:/app/tests:ro" wayline:local python -m unittest discover -s tests
 python3 tests/smoke.py wayline:local
+python3 tests/strict_bridge.py wayline:local
 ```
 
-The smoke test covers simultaneous VPNs, strict startup, backup selection and recovery, DNS, a direct control, inbound service access, late discovery, counters, pause and fallback, resume, deselection, restart reconciliation, interface loss and gateway shutdown. It does not validate a commercial provider or an IPv6-enabled upstream.
+The smoke test covers simultaneous VPNs, strict startup with LAN access, incoming TCP and UDP, backup selection and recovery, DNS, a direct control, inbound service access, late discovery, counters, pause and fallback, resume, deselection, restart reconciliation, interface loss and gateway shutdown. It does not validate a commercial provider or an IPv6-enabled upstream.
 
 Icons are bundled locally. See `LICENSE-lucide.txt`.

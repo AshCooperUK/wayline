@@ -47,7 +47,7 @@ def read_json(host, path, resolver, mtu, dev=net.WG):
         sock.connect((ip, 443))
         with ssl.create_default_context().wrap_socket(sock, server_hostname=host) as secure:
             secure.sendall((f"GET {path} HTTP/1.1\r\nHost: {host}\r\n"
-                            "User-Agent: Wayline/0.2.2\r\nAccept: application/json\r\n"
+                            "User-Agent: Wayline/0.3.0\r\nAccept: application/json\r\n"
                             "Connection: close\r\n\r\n").encode("ascii"))
             with http.client.HTTPResponse(secure) as response:
                 response.begin()
