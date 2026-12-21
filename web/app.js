@@ -41,7 +41,8 @@ function profileList(){
  <div class="flex">${btn('toggle:'+t.id,t.on?'Pause':'Connect','Power')+btn('replace:'+t.id,'Replace')+(t.id!=='0'?btn('remove:'+t.id,'Remove','','ghost'):'')}</div></article>`).join('')
 }
 function power(slot){
- const t=tunnel(slot)||state;
+ const t=tunnel(slot);
+ if(!t)return toast('This profile is no longer available.');
  if(!t.on)return change('power',{slot,on:true});
  return confirmChange('Pause '+t.profile.name+'?','This pauses the primary even if a backup is configured. Guarded apps will be blocked. Apps with Guard off will use the normal connection.','Pause tunnel',()=>change('power',{slot,on:false}))
 }
@@ -138,16 +139,17 @@ function emblem(a){
  const hue=[...a.name].reduce((n,c)=>(n*31+c.charCodeAt())%360,0);
  return `<span class="logo" style="color:hsl(${hue} 75% 75%);background:hsl(${hue} 38% 20%)">${ico(/db|sql|redis/.test(k)?'Database':/file|sync/.test(k)?'Folder':'Box')}</span>`
 }
-function art(){
+function art(id){
  let lines='';
  for(let i=0;i<41;i++){
    let y=98+i*4.2;
-   lines+=`<path d="M-30 ${y+10} C100 ${y-99} 134 ${y+134-i*4} 228 ${y-10} S350 ${y-72-i*2} 445 ${y-52}" stroke="url(#a)" stroke-width=".85" opacity="${.8-i*.013}"/>`
+   lines+=`<path d="M-30 ${y+10} C100 ${y-99} 134 ${y+134-i*4} 228 ${y-10} S350 ${y-72-i*2} 445 ${y-52}" stroke="url(#wave-${id})" stroke-width=".85" opacity="${.8-i*.013}"/>`
  }
- return `<svg class="art" viewBox="0 0 400 260" preserveAspectRatio="none" fill="none" aria-hidden="true"><defs><linearGradient id="a" x2="1" y2=".2"><stop stop-color="#3585c6"/><stop offset=".6" stop-color="#35d0b0"/><stop offset="1" stop-color="#77ebd2"/></linearGradient><radialGradient id="g"><stop stop-color="#17c29d" stop-opacity=".26"/><stop offset="1" stop-color="#17c29d" stop-opacity="0"/></radialGradient></defs><ellipse cx="280" cy="139" rx="145" ry="139" fill="url(#g)"/>${lines}</svg>`;
+ return `<svg class="art" viewBox="0 0 400 260" preserveAspectRatio="none" fill="none" aria-hidden="true"><defs><linearGradient id="wave-${id}" x2="1" y2=".2"><stop stop-color="#3585c6"/><stop offset=".6" stop-color="#35d0b0"/><stop offset="1" stop-color="#77ebd2"/></linearGradient><radialGradient id="glow-${id}"><stop stop-color="#17c29d" stop-opacity=".26"/><stop offset="1" stop-color="#17c29d" stop-opacity="0"/></radialGradient></defs><ellipse cx="280" cy="139" rx="145" ry="139" fill="url(#glow-${id})"/>${lines}</svg>`;
 }
-function exitDetails(p,ok){
- const report=ok&&!stale?state.exit:null;
+function exitDetails(t,ok){
+ const p=t.profile;
+ const report=ok&&!stale?t.exit:null;
  const ready=report?.status==='ready';
  const ip=ready?report.ip:report?.status==='checking'?'Checking…':ok?'Unavailable':'—';
  const place=ready?[report.city,report.country].filter(Boolean).join(', '):'';
@@ -159,30 +161,37 @@ function exitDetails(p,ok){
     <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>
     <span>${esc(location)}</span>
   </div>
-  <div class="timings"><span>Uptime <b>${state.since?elapsed(state.time-state.since):'—'}</b></span><span>Handshake <b>${state.handshake?elapsed(state.time-state.handshake)+' ago':'—'}</b></span></div>
+  <div class="timings"><span>Uptime <b>${t.since?elapsed(state.time-t.since):'—'}</b></span><span>Handshake <b>${t.handshake?elapsed(state.time-t.handshake)+' ago':'—'}</b></span></div>
  </div>`
 }
 
-function hero(){
- let p=state.profile, ok=state.status==='Connected';
- return `<section class="card hero ${ok?'':'inactive'}">${art()}<div class="between"><span class="pill ${ok?'':'warn'}"><i class="dot"></i>${esc(state.status)}</span>${p?`<button class="power" title="${state.on?'Pause':'Connect'} tunnel" aria-label="${state.on?'Pause':'Connect'} tunnel" data-act="power">${ico('Power')}</button>`:''}</div>
+function hero(t=tunnel('0')||state){
+ const p=t.profile, ok=t.status==='Connected', id=esc(t.id??'0');
+ const action=esc((t.on?'Pause':'Connect')+' tunnel · '+p?.name);
+ return `<section class="card hero ${ok?'':'inactive'}">${art(id)}<div class="between"><span class="pill ${ok?'':'warn'}"><i class="dot"></i>${esc(t.status)}</span>${p?`<button class="power" title="${action}" aria-label="${action}" data-act="toggle:${id}">${ico('Power')}</button>`:''}</div>
  <h2>${esc(p?.name||'Connect WireGuard')}</h2>
- ${p?`<div class="endpoint flex">${ico('Globe')}${esc(p.endpoint)}</div>${exitDetails(p,ok)}`:`<p>Drop a .conf here or paste a profile to begin.</p><div style="margin-top:20px">${btn('import','Import configuration','Upload','primary')}</div>`}</section>`;
+ ${p?`<div class="endpoint flex">${ico('Globe')}${esc(p.endpoint)}</div>${exitDetails(t,ok)}`:`<p>Drop a .conf here or paste a profile to begin.</p><div style="margin-top:20px">${btn('import','Import configuration','Upload','primary')}</div>`}</section>`;
+}
+function overviewTiles(){
+ // Edits can move a panel to the end of the response until the next scan.
+ const ordered=[...tunnels()].sort((a,b)=>Number(a.id)-Number(b.id));
+ return ordered.length?ordered.map(hero).join(''):hero();
 }
 function graph(){
+ const width=Math.max(240,main.clientWidth-(matchMedia('(max-width:1080px)').matches?42:52));
  const data=points.filter(p=>p.t>state.time-span), last=data.at(-1)||{down:0,up:0};
  const max=Math.max(1000,...data.flatMap(p=>[p.down,p.up]))*1.15;
- let svg=[0,29,58,87,116].map(y=>`<path d="M0 ${y}H600" stroke="#2b3542" stroke-dasharray="3 5"/>`).join('');
+ let svg=[0,29,58,87,116].map(y=>`<path d="M0 ${y}H${width}" stroke="#2b3542" stroke-dasharray="3 5"/>`).join('');
  for(const [key,c] of [['down','#50e3c2'],['up','#ab8eff']]){
-  let x0=600,prev, d='';
+  let x0=width,prev, d='';
   for(const p of data){
-   let x=Math.max(0,600-(state.time-p.t)*600/span),y=116-p[key]/max*112;
+   let x=Math.max(0,width-(state.time-p.t)*width/span),y=116-p[key]/max*112;
    x0=Math.min(x,x0);
    d+=prev?` C${(x+prev.x)/2} ${prev.y},${(x+prev.x)/2} ${y},${x} ${y}`:`M${x} ${y}`;prev={x,y}
   }
-  if(prev)svg+=`<defs><linearGradient id="${key}" x2="0" y2="1"><stop stop-color="${c}" stop-opacity=".26"/><stop offset="1" stop-color="${c}" stop-opacity=".01"/></linearGradient></defs><path d="${d} L600 116 H${x0}Z" fill="url(#${key})"/><path d="${d}" fill="none" stroke="${c}" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="600" cy="${prev.y}" r="3" fill="${c}"/>`
+  if(prev)svg+=`<defs><linearGradient id="${key}" x2="0" y2="1"><stop stop-color="${c}" stop-opacity=".26"/><stop offset="1" stop-color="${c}" stop-opacity=".01"/></linearGradient></defs><path d="${d} L${width} 116 H${x0}Z" fill="url(#${key})"/><path d="${d}" fill="none" stroke="${c}" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="${width}" cy="${prev.y}" r="3" fill="${c}"/>`
  }
- return `<section class="card chart"><div class="between"><h2>VPN traffic</h2><select aria-label="Chart range" id="span">${[60,300,900].map(n=>`<option value="${n}" ${n===span?'selected':''}>Last ${n/60} min</option>`).join('')}</select></div><div class="metrics">${[['down','Download','ArrowDown'],['up','Upload','ArrowUp']].map(([k,l,i])=>`<div><small>${ico(i,k)}${l}</small><b>${speed(last[k])}</b></div>`).join('')}</div><div class="plot"><svg viewBox="0 0 600 119" preserveAspectRatio="none" role="img" aria-label="Selected app traffic over time">${svg}</svg></div><div class="axes">${[5,4,3,2,1].map(i=>`<span>${elapsed(i*span/5).replace(' 0s','')}</span>`).join('')}<span>Now</span></div></section>`
+ return `<section class="card chart"><div class="between"><h2>VPN traffic</h2><select aria-label="Chart range" id="span">${[60,300,900].map(n=>`<option value="${n}" ${n===span?'selected':''}>Last ${n/60} min</option>`).join('')}</select></div><div class="metrics">${[['down','Download','ArrowDown'],['up','Upload','ArrowUp']].map(([k,l,i])=>`<div><small>${ico(i,k)}${l}</small><b>${speed(last[k])}</b></div>`).join('')}</div><div class="plot"><svg viewBox="0 0 ${width} 119" preserveAspectRatio="none" role="img" aria-label="Selected app traffic over time">${svg}</svg></div><div class="axes">${[5,4,3,2,1].map(i=>`<span>${elapsed(i*span/5).replace(' 0s','')}</span>`).join('')}<span>Now</span></div></section>`
 }
 
 const value=(a,k)=>!a.stats?-1:k==='total'?a.stats.rx+a.stats.tx:k==='connections'?a.stats.tcp+a.stats.udp:a.stats[k];
@@ -245,7 +254,7 @@ function stackRow(g){
  </tr>`
 }
 function serviceRow(a,group){
- const i=state.apps.indexOf(a), label=a.reason?a.state==='running'?'Unsupported':a.reason:a.route==='VPN'?((a.accepting?'Two-way · ':a.backup&&a.active===a.backup?'Backup · ':a.strict?'Strict · ':'Via VPN · ')+profileName(a.active)):a.route;
+ const i=state.apps.indexOf(a), label=a.reason?a.state==='running'?(a.mode==='host'?'Unsupported · Host network':'Unsupported'):a.reason:a.route==='VPN'?((a.accepting?'Two-way · ':a.backup&&a.active===a.backup?'Backup · ':a.strict?'Strict · ':'Via VPN · ')+profileName(a.active)):a.route;
  const nested=group.stack;
  let name=a.name;
  if(nested&&a.service&&group.members.filter(b=>b.service===a.service).length===1){
@@ -253,7 +262,7 @@ function serviceRow(a,group){
    name=a.service.endsWith(suffix)&&a.service.length>suffix.length?a.service.slice(0,-suffix.length):a.service
  }
  return `<tr class="${nested?'service ':''}${chosen.has(a.name)?'picked':''}"><td><input aria-label="Select ${esc(a.name)}" type="checkbox" data-pick="${i}" ${chosen.has(a.name)?'checked':''} ${a.reason?'disabled':''}></td>
-  <td><button data-act="app:${i}" class="rowtitle">${appIcon(a,emblem(a))}<span><b title="${esc(a.name)}">${esc(name)}</b><small><i class="dot ${statusColor(a)}"></i>${esc(label)}</small></span></button></td>
+  <td><button data-act="app:${i}" class="rowtitle">${appIcon(a,emblem(a))}<span><b title="${esc(a.name)}">${esc(name)}</b><small title="${esc(restriction(a))}"><i class="dot ${statusColor(a)}"></i>${esc(label)}</small></span></button></td>
   <td><button class="switch" role="switch" aria-checked="${a.selected}" data-act="route:${i}" aria-label="VPN for ${esc(a.name)}" ${a.reason&&!a.selected?'disabled':''}></button></td>
   <td>${a.selected?`<button class="shield ${a.guard?'':'off'}" aria-label="VPN Guard for ${esc(a.name)}" aria-pressed="${a.guard}" data-act="guard:${i}" ${a.reason?'disabled':''}>${ico(a.guard?'ShieldCheck':'ShieldOff')}${a.guard?'On':'Off'}</button>`:'<span class="dash">—</span>'}</td>
   ${trafficCells(a.stats)}
@@ -273,6 +282,11 @@ function table(){
  }).join('');
  return header+bulk+(rows?`<table>${head}<tbody>${rows}</tbody></table>`:`<p class="empty">${state.apps.length?'No apps match your filters.':'Waiting for Docker containers…'}</p>`)
 }
+function restriction(a){
+ if(a.reason && a.mode==='host' && a.state==='running')
+  return 'This app shares the host network. Wayline needs a separate Docker bridge to route only this app through a VPN.';
+ return a.reason||a.error;
+}
 function details(a){
  const s=a.stats,i=state.apps.indexOf(a);
  const route=[
@@ -287,7 +301,7 @@ function details(a){
  ]:[];
  show(a.name,`<section class="app-details" data-container="${esc(a.name)}">
  <p class="detail-image">${esc(a.image)}${a.twoWay?'<span class="direction">'+(a.accepting?'Two-way VPN · All ports':'Inbound paused')+'</span>':''}</p>
- ${a.reason||a.error?`<div class="notice">${esc(a.reason||a.error)}</div>`:''}
+ ${a.reason||a.error?`<div class="notice">${esc(restriction(a))}</div>`:''}
  ${grid(route)}
  ${s?`<div class="between detail-heading"><h3>Traffic</h3><small>${s.drops.toLocaleString()} dropped packets &nbsp;·&nbsp; ${s.errors.toLocaleString()} interface errors</small></div>
  ${grid(usage)}<small>All non-loopback interfaces · Counters reset when an interface is recreated.</small>`:''}
@@ -307,7 +321,7 @@ function render(){
  const title=(desc,action)=>`<div class="title"><div><h1>${page}</h1><p>${desc}</p></div>${action||''}</div>${alert}`;
  if(page==='Overview'){
   main.innerHTML=title(`${vpn} via VPN &nbsp;·&nbsp; ${guarded} guarded &nbsp;·&nbsp; ${all.filter(a=>a.route==='Direct').length} direct`,btn('import','Import config','Upload',p?'primary':''))+
-  `<div class="cards">${hero()}${graph()}</div><section class="card panel" id="panel">${table()}</section><div class="foot"><span>${ico('RefreshCw')} &nbsp;Auto-discovery every few seconds</span>${btn('help','How VPN Guard works','ShieldCheck','ghost')}</div>`;
+  `<div class="cards overview-grid">${overviewTiles()}${graph()}</div><section class="card panel" id="panel">${table()}</section><div class="foot"><span>${ico('RefreshCw')} &nbsp;Auto-discovery every few seconds</span>${btn('help','How VPN Guard works','ShieldCheck','ghost')}</div>`;
   for(const box of main.querySelectorAll('[data-partial]'))box.indeterminate=true;
   if(focus){$('search').focus({preventScroll:true});$('search').setSelectionRange(at,at)}
  }else if(page==='WireGuard'){
@@ -376,7 +390,7 @@ function settingsPanel(){
   <div class="between"><h3>Sign-in</h3><small class="mint">${enabled?'Password and token':'Token only'}</small></div>
   <p>${enabled?'Use either your password or the admin token to sign in.':'Set an optional password for everyday access.'} The admin token always works for recovery.</p>
   <div class="flex">${btn('password',enabled?'Change password':'Set password','LockKeyhole','primary')}${enabled?btn('removePassword','Remove password','','ghost'):''}</div>`;
- show('Settings',`<p>Wayline · 0.3.0 beta</p>${grid([['Appearance','Dark'],['Discovery','Automatic'],['Server',demo?'Offline demo':location.hostname],['Session',demo?'Simulated':'12 hours']])}${security}<div class="actions">${demo?btn('reset','Reset demo','RefreshCw'):btn('logout','Sign out','LogOut')}</div>`);
+ show('Settings',`<p>Wayline · 0.3.1 beta</p>${grid([['Appearance','Dark'],['Discovery','Automatic'],['Server',demo?'Offline demo':location.hostname],['Session',demo?'Simulated':'12 hours']])}${security}<div class="actions">${demo?btn('reset','Reset demo','RefreshCw'):btn('logout','Sign out','LogOut')}</div>`);
 }
 function passwordPanel(remove){
  const auth=state.auth;
@@ -547,17 +561,20 @@ function simulate(op,data){
   for(let i=300;i>0;i--){let t=300-i;points.push({t:now-i*3,down:1e6*(9+2.4*Math.sin(t*.25)+1.8*Math.cos(t*.49)+1.1*Math.sin(t*.13)+2.5*Math.sin(t*1.67)**4+2*Math.sin(t*.72)),up:1e6*(3.6+1.2*Math.cos(t*.35)+.8*Math.sin(t*.81)+1.6*Math.sin(t*1.63)**4)})}
  }
  if(!state.tunnels){
-  state.tunnels=[{id:'0',profile:state.profile,on:true,status:'Connected'}];
+  state.tunnels=[
+   {id:'0',profile:state.profile,on:true,since:state.since},
+   {id:'1',profile:{...state.profile,name:'Stockholm 02',endpoint:'se-02.example.net:51820',address:'10.96.0.5'},on:true,since:now-2540}
+  ];
   for(const a of state.apps){a.active=a.slot='0';a.backup=''}
  }
  if(op==='history')return {points:Array.from({length:{day:24,week:7,month:30}[data.period]},(_,i)=>({time:now-({day:23,week:6,month:29}[data.period]-i)*(data.period==='day'?3600:86400),rx:Math.floor(3e9*(1+Math.sin(i*3.1+.4))),tx:Math.floor(1e9*(1+Math.cos(i*2.4)))}))};
- if(op==='verify')return {forwarded:true,ip:'203.0.113.42',expected:'203.0.113.42',resolver:'192.0.3.03',reference:'192.0.3.03',dns:'127.0.0.11',upstream:state.profile.dns,time:now};
+ if(op==='verify')return {forwarded:true,ip:'203.0.113.42',expected:'203.0.113.42',resolver:'192.0.3.13',reference:'192.0.3.13',dns:'127.0.0.11',upstream:state.profile.dns,time:now};
  if(op==='remove')state.tunnels=state.tunnels.filter(t=>t.id!==data.slot);
  if(op==='profile'){
   if(!data.config.includes('[Interface]')||!data.config.includes('[Peer]'))throw Error('Include [Interface] and [Peer] in the sample profile.');
   const profile={...state.profile,name:data.name};
   if(data.slot==='new')state.tunnels.push({id:String(1+Math.max(...state.tunnels.map(t=>+t.id))),profile,on:true,status:'Connected'});
-  else tunnel(data.slot).profile=profile;
+  else Object.assign(tunnel(data.slot),{profile,on:true,since:now});
   if(data.slot==='0'){state.profile=profile;state.since=now;state.on=true}
  }
  if(op==='startup'){
@@ -565,10 +582,17 @@ function simulate(op,data){
   a.strict=a.managed=a.lan=data.enabled
  }
  if(op==='routes')for(let a of state.apps.filter(a=>data.names.includes(a.name))){a.twoWay=data.enabled&&data.guard&&!!data.twoWay;a.accepting=a.twoWay;if(data.slot){a.slot=a.active=data.slot;a.backup=data.backup}a.selected=data.enabled;a.guard=a.selected&&data.guard}
- if(op==='power'){const t=tunnel(data.slot);t.on=data.on;t.status=t.on?'Connected':'Paused';if(t.id==='0'){state.on=data.on;state.since=data.on?now:0}}
- if(op!=='state')state.events.unshift({time:now,message:op==='routes'?data.names.join(', ')+' · '+(data.enabled?data.guard?'VPN + Guard':'VPN, fallback allowed':'Direct'):op==='power'?state.on?'Tunnel connected':'Tunnel paused':'Profile imported'});
- state.exit=state.on?{status:'ready',ip:'203.0.113.42',city:'Amsterdam',country:'Netherlands',checked:now}:null;
- state.time=now;state.handshake=state.on?now-((now-state.since)%93):0;state.status=state.on?'Connected':'Paused';
+ if(op==='power'){const t=tunnel(data.slot);t.on=data.on;t.since=t.on?now:0;if(t.id==='0'){state.on=data.on;state.since=data.on?now:0}}
+ if(op!=='state')state.events.unshift({time:now,message:op==='routes'?data.names.join(', ')+' · '+(data.enabled?data.guard?'VPN + Guard':'VPN, fallback allowed':'Direct'):op==='power'?data.on?'Tunnel connected':'Tunnel paused':'Profile imported'});
+ state.time=now;
+ for(const t of state.tunnels){
+  t.since=t.on?t.since||now:0;
+  t.handshake=t.on?now-((now-t.since)%93):0;
+  t.status=t.on?'Connected':'Paused';
+  const se=t.id==='1';
+  t.exit=t.on?{status:'ready',ip:'203.0.113.'+(42+Number(t.id)),city:se?'Stockholm':'Amsterdam',country:se?'Sweden':'Netherlands',checked:now}:null;
+ }
+ Object.assign(state,tunnel('0'));
  state.apps.forEach((a,i)=>{
   a.route=a.selected?tunnel(a.slot)?.on?'VPN':a.guard?'Blocked':'Fallback':'Direct';
   let f=a.route==='Blocked'?0:1+.15*Math.sin(now/6+i);
