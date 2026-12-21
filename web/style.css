@@ -66,7 +66,16 @@ p{color:var(--muted);line-height:1.65}
 .metrics strong,.metrics small{display:block}
 .metrics strong{font-size:14px;font-weight:560;margin-top:4px;font-variant-numeric:tabular-nums}
 .chart .metrics{gap:32px;margin:14px 0 7px}
-.chart .metrics .ico{height:16px;width:16px;margin-right:4px}
+.chart .line-key{display:inline-block;vertical-align:middle;width:21px;border-top:2px solid #b4c4d6;margin-right:7px}
+.chart .line-key.up{border-top-style:dashed}
+.vpn-legend{grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
+.vpn-legend button,.legend-name{font-size:12px;display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:5px 9px;background:none;border-color:transparent;border-radius:7px;color:#b4c4d6}
+.vpn-legend button[aria-pressed=true]{background:#222e3c;color:white;border-color:#314054}
+.vpn-legend span span,.vpn-legend button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vpn-legend small{font-variant-numeric:tabular-nums;margin-left:auto}
+.overview-grid .hero h2:before{content:"";display:inline-block;width:9px;height:9px;vertical-align:middle;margin:0 10px 4px 0;border-radius:50%;background:var(--vpn)}
+.overview-grid .hero{background:radial-gradient(ellipse at 100% 100%,color-mix(in srgb,var(--vpn) 10%,transparent),transparent 60%),#101923}
+.overview-grid .addresses>div+div strong,.overview-grid .exit-place .ico{color:var(--vpn)}
 .chart .metrics b{font-size:19px;letter-spacing:-.5px;font-weight:600;margin-left:9px}
 .chart select{border:1px solid #2b3543;border-radius:7px;background:#171e28;padding:5px 8px;font-size:12px;color:#c3cfdd}
 .plot{height:119px;position:relative;margin-left:0;margin-top:10px}

@@ -35,6 +35,6 @@ jobs:
             org.opencontainers.image.source=https://github.com/AshCooperUK/wayline
             org.opencontainers.image.revision=${{ github.sha }}
           tags: |
-            ghcr.io/ashcooperuk/wayline:0.3.1
+            ghcr.io/ashcooperuk/wayline:0.3.2
             ghcr.io/ashcooperuk/wayline:latest
-      - run: docker buildx imagetools inspect ghcr.io/ashcooperuk/wayline:0.3.1
+      - run: docker buildx imagetools inspect ghcr.io/ashcooperuk/wayline:0.3.2

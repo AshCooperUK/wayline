@@ -145,7 +145,7 @@ function art(id){
    let y=98+i*4.2;
    lines+=`<path d="M-30 ${y+10} C100 ${y-99} 134 ${y+134-i*4} 228 ${y-10} S350 ${y-72-i*2} 445 ${y-52}" stroke="url(#wave-${id})" stroke-width=".85" opacity="${.8-i*.013}"/>`
  }
- return `<svg class="art" viewBox="0 0 400 260" preserveAspectRatio="none" fill="none" aria-hidden="true"><defs><linearGradient id="wave-${id}" x2="1" y2=".2"><stop stop-color="#3585c6"/><stop offset=".6" stop-color="#35d0b0"/><stop offset="1" stop-color="#77ebd2"/></linearGradient><radialGradient id="glow-${id}"><stop stop-color="#17c29d" stop-opacity=".26"/><stop offset="1" stop-color="#17c29d" stop-opacity="0"/></radialGradient></defs><ellipse cx="280" cy="139" rx="145" ry="139" fill="url(#glow-${id})"/>${lines}</svg>`;
+ return `<svg class="art" viewBox="0 0 400 260" preserveAspectRatio="none" fill="none" aria-hidden="true"><defs><linearGradient id="wave-${id}" x2="1" y2=".2"><stop stop-color="#3585c6"/><stop offset=".6" stop-color="${colour(id)}"/><stop offset="1" stop-color="${colour(id)}"/></linearGradient><radialGradient id="glow-${id}"><stop stop-color="${colour(id)}" stop-opacity=".16"/><stop offset="1" stop-color="${colour(id)}" stop-opacity="0"/></radialGradient></defs><ellipse cx="280" cy="139" rx="145" ry="139" fill="url(#glow-${id})"/>${lines}</svg>`;
 }
 function exitDetails(t,ok){
  const p=t.profile;
@@ -168,30 +168,80 @@ function exitDetails(t,ok){
 function hero(t=tunnel('0')||state){
  const p=t.profile, ok=t.status==='Connected', id=esc(t.id??'0');
  const action=esc((t.on?'Pause':'Connect')+' tunnel · '+p?.name);
- return `<section class="card hero ${ok?'':'inactive'}">${art(id)}<div class="between"><span class="pill ${ok?'':'warn'}"><i class="dot"></i>${esc(t.status)}</span>${p?`<button class="power" title="${action}" aria-label="${action}" data-act="toggle:${id}">${ico('Power')}</button>`:''}</div>
+ return `<section style="--vpn:${colour(id)}" class="card hero ${ok?'':'inactive'}">${art(id)}<div class="between"><span class="pill ${ok?'':'warn'}"><i class="dot"></i>${esc(t.status)}</span>${p?`<button class="power" title="${action}" aria-label="${action}" data-act="toggle:${id}">${ico('Power')}</button>`:''}</div>
  <h2>${esc(p?.name||'Connect WireGuard')}</h2>
  ${p?`<div class="endpoint flex">${ico('Globe')}${esc(p.endpoint)}</div>${exitDetails(t,ok)}`:`<p>Drop a .conf here or paste a profile to begin.</p><div style="margin-top:20px">${btn('import','Import configuration','Upload','primary')}</div>`}</section>`;
 }
 function overviewTiles(){
  // Edits can move a panel to the end of the response until the next scan.
- const ordered=[...tunnels()].sort((a,b)=>Number(a.id)-Number(b.id));
+ const ordered=orderedTunnels();
  return ordered.length?ordered.map(hero).join(''):hero();
+}
+// Keep a colour tied to the WireGuard slot even when another profile is removed.
+const colours=['#50e3c2','#b499ff','#ffbb60','#69baff','#ff829a','#c5e56a','#f18cfa','#56dfef',
+ '#ff9966','#8b9cff','#93dfaa','#f9d66a','#e197c7','#61a2db','#d1b493','#9bd8d0'];
+const colour=id=>colours[Number(id)]||colours[0];
+const orderedTunnels=()=>[...tunnels()].sort((a,b)=>Number(a.id)-Number(b.id));
+let solo='';
+function sampleTraffic(){
+ const rates=Object.fromEntries(tunnels().map(t=>[t.id,{down:0,up:0}]));
+ for(const app of state.apps){
+  const rate=rates[app.active];
+  if(app.route!=='VPN'||!app.stats||!rate)continue;
+  rate.down+=app.stats.down||0;
+  rate.up+=app.stats.up||0;
+ }
+ return {t:state.time,rates}
+}
+function plotLine(data,id,key,width,max){
+ const c=colour(id), upload=key==='up';
+ let prev, d='';
+ for(const p of data){
+  const rate=p.rates[id];
+  if(!rate){prev=null;continue}
+  const x=Math.max(0,width-(state.time-p.t)*width/span),y=116-rate[key]/max*112;
+  if(!prev||p.t-prev.t>30)d+='M'+x+' '+y;
+  else{
+   const mid=(x+prev.x)/2;
+   d+=' C'+mid+' '+prev.y+','+mid+' '+y+','+x+' '+y;
+  }
+  prev={x,y,t:p.t}
+ }
+ if(!d)return '';
+ return `<path fill="none" d="${d}" stroke="${c}" stroke-width="${upload?1.7:2}" ${upload?'stroke-dasharray="5 4"':''} vector-effect="non-scaling-stroke"/>`+
+  (prev?`<circle cx="${prev.x}" cy="${prev.y}" r="3" fill="${c}"/>`:'')
 }
 function graph(){
  const width=Math.max(240,main.clientWidth-(matchMedia('(max-width:1080px)').matches?42:52));
- const data=points.filter(p=>p.t>state.time-span), last=data.at(-1)||{down:0,up:0};
- const max=Math.max(1000,...data.flatMap(p=>[p.down,p.up]))*1.15;
- let svg=[0,29,58,87,116].map(y=>`<path d="M0 ${y}H${width}" stroke="#2b3542" stroke-dasharray="3 5"/>`).join('');
- for(const [key,c] of [['down','#50e3c2'],['up','#ab8eff']]){
-  let x0=width,prev, d='';
-  for(const p of data){
-   let x=Math.max(0,width-(state.time-p.t)*width/span),y=116-p[key]/max*112;
-   x0=Math.min(x,x0);
-   d+=prev?` C${(x+prev.x)/2} ${prev.y},${(x+prev.x)/2} ${y},${x} ${y}`:`M${x} ${y}`;prev={x,y}
-  }
-  if(prev)svg+=`<defs><linearGradient id="${key}" x2="0" y2="1"><stop stop-color="${c}" stop-opacity=".26"/><stop offset="1" stop-color="${c}" stop-opacity=".01"/></linearGradient></defs><path d="${d} L${width} 116 H${x0}Z" fill="url(#${key})"/><path d="${d}" fill="none" stroke="${c}" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="${width}" cy="${prev.y}" r="3" fill="${c}"/>`
+ const data=points.filter(p=>p.t>state.time-span),last=data.at(-1)?.rates||{};
+ const profiles=orderedTunnels(), total={down:0,up:0};
+ if(!tunnel(solo)||profiles.length<2)solo='';
+ const visible=profiles.filter(t=>!solo||t.id===solo);
+ let max=1000;
+ for(const t of profiles){
+  total.down+=last[t.id]?.down||0;
+  total.up+=last[t.id]?.up||0;
  }
- return `<section class="card chart"><div class="between"><h2>VPN traffic</h2><select aria-label="Chart range" id="span">${[60,300,900].map(n=>`<option value="${n}" ${n===span?'selected':''}>Last ${n/60} min</option>`).join('')}</select></div><div class="metrics">${[['down','Download','ArrowDown'],['up','Upload','ArrowUp']].map(([k,l,i])=>`<div><small>${ico(i,k)}${l}</small><b>${speed(last[k])}</b></div>`).join('')}</div><div class="plot"><svg viewBox="0 0 ${width} 119" preserveAspectRatio="none" role="img" aria-label="Selected app traffic over time">${svg}</svg></div><div class="axes">${[5,4,3,2,1].map(i=>`<span>${elapsed(i*span/5).replace(' 0s','')}</span>`).join('')}<span>Now</span></div></section>`
+ for(const t of visible)for(const p of data){
+  const r=p.rates[t.id];
+  if(r)max=Math.max(max,r.down,r.up)
+ }
+ let svg=[0,29,58,87,116].map(y=>`<path d="M0 ${y}H${width}" stroke="#2b3542" stroke-dasharray="3 5"/>`).join('');
+ for(const t of visible)for(const key of ['down','up'])svg+=plotLine(data,t.id,key,width,max*1.12);
+ const legend=profiles.length?`<div class="vpn-legend" role="group" aria-label="Graph profiles">
+  ${profiles.length>1?`<button data-act="solo:all" aria-pressed="${!solo}">All VPNs</button>`:''}
+  ${profiles.map(t=>{
+   const name=esc(t.profile.name),r=last[t.id]||{down:0,up:0};
+   const text=`<i class="dot" style="color:${colour(t.id)}"></i><span>${name}</span>`;
+   return profiles.length===1?`<span class="legend-name">${text}</span>`:
+    `<button data-act="solo:${esc(t.id)}" aria-pressed="${solo===t.id}" title="${name} · ↓ ${speed(r.down)} · ↑ ${speed(r.up)}">${text}</button>`
+  }).join('')}
+  ${solo?`<small>↓ ${speed(last[solo]?.down||0)} &nbsp; ↑ ${speed(last[solo]?.up||0)}</small>`:''}
+ </div>`:'';
+ return `<section class="card chart"><div class="between"><h2>VPN traffic</h2><select aria-label="Chart range" id="span">${[60,300,900].map(n=>`<option value="${n}" ${n===span?'selected':''}>Last ${n/60} min</option>`).join('')}</select></div>
+ <div class="metrics" title="Totals for all VPNs">${[['down','Download'],['up','Upload']].map(([k,l])=>`<div><small><i class="line-key ${k}"></i>${l}</small><b>${speed(total[k])}</b></div>`).join('')}</div>
+ ${legend}<div class="plot"><svg viewBox="0 0 ${width} 119" preserveAspectRatio="none" role="img" aria-label="VPN traffic by profile. Solid lines show download and dashed lines show upload.">${svg}</svg></div>
+ <div class="axes">${[5,4,3,2,1].map(i=>`<span>${elapsed(i*span/5).replace(' 0s','')}</span>`).join('')}<span>Now</span></div></section>`
 }
 
 const value=(a,k)=>!a.stats?-1:k==='total'?a.stats.rx+a.stats.tx:k==='connections'?a.stats.tcp+a.stats.udp:a.stats[k];
@@ -368,7 +418,7 @@ document.ondrop=e=>{e.preventDefault();if(!state)return;$('zone')?.classList.rem
 const tokenCommand='docker exec wayline cat /data/admin-token';
 function login(){
  state=null;modal.close();$('nav').innerHTML=$('right').innerHTML='';
- chosen.clear();points=[];page='Overview';query='';tab='All apps';
+ chosen.clear();solo='';points=[];page='Overview';query='';tab='All apps';
  main.innerHTML=`<form id="login" class="card pad form login">
  <h2>Sign in to Wayline</h2><p>Use your password or sign in with the admin token from your server.</p>
  <label class="field">Password or admin token<input type="password" autocomplete="current-password" required id="token" autocapitalize="none" spellcheck="false"></label>
@@ -390,7 +440,7 @@ function settingsPanel(){
   <div class="between"><h3>Sign-in</h3><small class="mint">${enabled?'Password and token':'Token only'}</small></div>
   <p>${enabled?'Use either your password or the admin token to sign in.':'Set an optional password for everyday access.'} The admin token always works for recovery.</p>
   <div class="flex">${btn('password',enabled?'Change password':'Set password','LockKeyhole','primary')}${enabled?btn('removePassword','Remove password','','ghost'):''}</div>`;
- show('Settings',`<p>Wayline · 0.3.1 beta</p>${grid([['Appearance','Dark'],['Discovery','Automatic'],['Server',demo?'Offline demo':location.hostname],['Session',demo?'Simulated':'12 hours']])}${security}<div class="actions">${demo?btn('reset','Reset demo','RefreshCw'):btn('logout','Sign out','LogOut')}</div>`);
+ show('Settings',`<p>Wayline · 0.3.2 beta</p>${grid([['Appearance','Dark'],['Discovery','Automatic'],['Server',demo?'Offline demo':location.hostname],['Session',demo?'Simulated':'12 hours']])}${security}<div class="actions">${demo?btn('reset','Reset demo','RefreshCw'):btn('logout','Sign out','LogOut')}</div>`);
 }
 function passwordPanel(remove){
  const auth=state.auth;
@@ -450,9 +500,18 @@ async function refresh(){
  busy=true;
  try{
   let next=await api('state');if(!next||epoch!==authEpoch)return;
+  if(state){
+   // Reused slots must not inherit samples from a removed or replaced tunnel.
+   for(const t of state.tunnels||[]){
+    const other=next.tunnels?.find(n=>n.id===t.id);
+    if(!other||other.profile.endpoint!==t.profile.endpoint||other.profile.address!==t.profile.address||other.profile.name!==t.profile.name){
+     for(const p of points)delete p.rates[t.id];
+     if(solo===t.id)solo='';
+    }
+   }
+  }
   state=next;stale=!!next.time&&clock()-next.time>30&&!demo;
-  const active=state.apps.filter(a=>a.route==='VPN'&&a.stats);
-  if(state.time&&state.time!==points.at(-1)?.t)points.push({t:state.time,down:active.reduce((n,a)=>n+a.stats.down,0),up:active.reduce((n,a)=>n+a.stats.up,0)});
+  if(state.time&&state.time!==points.at(-1)?.t)points.push(sampleTraffic());
   points=points.filter(p=>p.t>=state.time-900);
   chosen=new Set([...chosen].filter(n=>state.apps.some(a=>a.name===n&&!a.reason)));
   render()
@@ -504,7 +563,7 @@ document.addEventListener('click',async e=>{
   if(op==='password'||op==='removePassword')return passwordPanel(op==='removePassword');
   if(op==='reset')return location.reload();
   if(op==='logout')return await change('logout',{});
-  if(op==='help')return show('How VPN Guard works',`<p>${guardText}</p><p>Guard is on by default when routing an app. With Guard off, fallback starts when the tunnel is paused, unavailable or has no recent handshake. Connected means WireGuard has a recent handshake. It cannot guarantee the provider has internet access.</p><p>Usage includes local traffic. Rates in the graph sum the interfaces of apps currently routed via VPN.</p>`);
+  if(op==='help')return show('How VPN Guard works',`<p>${guardText}</p><p>Guard is on by default when routing an app. With Guard off, fallback starts when the tunnel is paused, unavailable or has no recent handshake. Connected means WireGuard has a recent handshake. It cannot guarantee the provider has internet access.</p><p>Usage includes local traffic. Each line shows app traffic on the active VPN, including failover. Select a VPN name to isolate it. Download is solid and upload is dashed. The header totals include all VPNs.</p>`);
   if(op==='app')return details(a);
   if(op==='stack'){
    const project=a.project, open=!isOpen(project);
@@ -521,7 +580,7 @@ document.addEventListener('click',async e=>{
    b.textContent=$('configField').hidden?'Show configuration':'Hide configuration';return
   }
   if(op==='save'){b.disabled=true;return await change('profile',{slot:editing,config:$('config').value,name:$('name').value.trim()||'WireGuard'})}
-  if(op==='power')return await power('0');
+  if(op==='solo'){solo=id==='all'||solo===id?'':id;render();return}
 
 
 
@@ -558,18 +617,27 @@ function simulate(op,data){
    const sample=state.apps[i+4];
    state.apps.push({...sample,name:'photos-'+service+'-1',project:'photos',service,image:'photos/'+service,stats:{...sample.stats}})
   }
-  for(let i=300;i>0;i--){let t=300-i;points.push({t:now-i*3,down:1e6*(9+2.4*Math.sin(t*.25)+1.8*Math.cos(t*.49)+1.1*Math.sin(t*.13)+2.5*Math.sin(t*1.67)**4+2*Math.sin(t*.72)),up:1e6*(3.6+1.2*Math.cos(t*.35)+.8*Math.sin(t*.81)+1.6*Math.sin(t*1.63)**4)})}
+  for(let i=300;i>0;i--){
+   const t=300-i;
+   points.push({t:now-i*3,rates:{
+    '0':{down:1e6*(8+2.4*Math.sin(t*.25)+1.8*Math.cos(t*.49)+1.1*Math.sin(t*.13)+2.5*Math.sin(t*1.67)**4),up:1e6*(2.8+.6*Math.cos(t*.35)+.5*Math.sin(t*.81))},
+    '1':{down:1e6*(4.8+1.7*Math.sin(t*.19)+1.2*Math.cos(t*.35)+1.1*Math.sin(t*1.3)**4),up:1e6*(1.2+.6*Math.cos(t*.45)+.2*Math.sin(t*.81))}
+   }})
+  }
  }
  if(!state.tunnels){
   state.tunnels=[
    {id:'0',profile:state.profile,on:true,since:state.since},
    {id:'1',profile:{...state.profile,name:'Stockholm 02',endpoint:'se-02.example.net:51820',address:'10.96.0.5'},on:true,since:now-2540}
   ];
-  for(const a of state.apps){a.active=a.slot='0';a.backup=''}
+  for(const a of state.apps){a.active=a.slot=['Sonarr','Radarr'].includes(a.name)?'1':'0';a.backup=''}
  }
  if(op==='history')return {points:Array.from({length:{day:24,week:7,month:30}[data.period]},(_,i)=>({time:now-({day:23,week:6,month:29}[data.period]-i)*(data.period==='day'?3600:86400),rx:Math.floor(3e9*(1+Math.sin(i*3.1+.4))),tx:Math.floor(1e9*(1+Math.cos(i*2.4)))}))};
- if(op==='verify')return {forwarded:true,ip:'203.0.113.42',expected:'203.0.113.42',resolver:'192.0.3.13',reference:'192.0.3.13',dns:'127.0.0.11',upstream:state.profile.dns,time:now};
- if(op==='remove')state.tunnels=state.tunnels.filter(t=>t.id!==data.slot);
+ if(op==='verify')return {forwarded:true,ip:'203.0.113.42',expected:'203.0.113.42',resolver:'192.0.3.23',reference:'192.0.3.23',dns:'127.0.0.11',upstream:state.profile.dns,time:now};
+ if(op==='remove'||op==='profile'){
+  for(const p of points)delete p.rates[data.slot];
+  if(op==='remove')state.tunnels=state.tunnels.filter(t=>t.id!==data.slot);
+ }
  if(op==='profile'){
   if(!data.config.includes('[Interface]')||!data.config.includes('[Peer]'))throw Error('Include [Interface] and [Peer] in the sample profile.');
   const profile={...state.profile,name:data.name};
