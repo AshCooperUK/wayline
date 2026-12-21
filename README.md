@@ -1,6 +1,6 @@
 # Wayline
 
-A dark, self-hosted dashboard for routing Docker applications through independent WireGuard tunnels. Built for CasaOS and regular Linux Docker Engine. Version 0.3.0 is a beta.
+A dark, self-hosted dashboard for routing Docker applications through independent WireGuard tunnels. Built for CasaOS and regular Linux Docker Engine. Version 0.3.2 is a beta.
 
 **Try the interface first.** Open `web/index.html` directly in a desktop browser. The file version uses simulated data in memory. The HTTPS dashboard talks to Docker. Never paste real keys into the demo.
 
@@ -24,7 +24,7 @@ After installation, open Wayline from your dashboard and use the token printed b
 docker exec wayline cat /data/admin-token
 ```
 
-Only install one Wayline instance. The community listing in [Apps/Wayline](Apps/Wayline/docker-compose.yml) targets `ghcr.io/ashcooperuk/wayline:0.3.0`. The store publishes HTTPS port 8787 on all interfaces. Restrict it to a trusted LAN. It stores data at `/DATA/AppData/wayline`. The source installation uses a separate named volume. Avoid switching installations without migrating data. Check required capabilities and mounts on your host.
+Only install one Wayline instance. The community listing in [Apps/Wayline](Apps/Wayline/docker-compose.yml) targets `ghcr.io/ashcooperuk/wayline:0.3.2`. The store publishes HTTPS port 8787 on all interfaces. Restrict it to a trusted LAN. It stores data at `/DATA/AppData/wayline`. The source installation uses a separate named volume. Avoid switching installations without migrating data. Check required capabilities and mounts on your host.
 
 ## Install on a CasaOS server
 
@@ -113,6 +113,8 @@ This forwards incoming IPv4 TCP and UDP traffic addressed to that WireGuard inte
 The dashboard loads HTTPS icons from CasaOS Docker labels in your browser. Missing or unreachable icons use local artwork. Icon hosts can see the browser’s IP.
 
 ## Reading the dashboard
+
+Overview shows each saved tunnel, including paused profiles. Use the power button on its tile to pause or connect that tunnel. The VPN traffic chart groups app transfer rates by the active tunnel. Match each line to the colour on its tile. Downloads use solid lines and uploads use dashed lines. Select a VPN in the legend to isolate it or choose **All VPNs** to compare them. Header totals always include all VPNs.
 
 **WireGuard IP** is the IPv4 address assigned by the profile. **Public VPN IP** is the IPv4 address a website sees when the Wayline gateway connects through the tunnel. The city and country are approximate and can differ between databases. Hover over the location to see the last check time.
 

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": "2026-12-21T18:43:47Z",
+  "updated_at": "2026-12-21T19:02:11Z",
   "app_count": 1,
   "base_url": "https://raw.githubusercontent.com/AshCooperUK/wayline/main/dist",
   "apps": [
@@ -22,8 +22,8 @@
       "thumbnail": "",
       "compose_url": "/apps/uk.ashcooper.wayline/docker-compose.yml",
       "meta_url": "/apps/uk.ashcooper.wayline/meta.json",
-      "content_hash": "bf00aca2",
-      "version": "0.3.0"
+      "content_hash": "b2d55c04",
+      "version": "0.3.2"
     }
   ]
 }
