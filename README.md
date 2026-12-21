@@ -136,8 +136,8 @@ The named Docker volume contains the WireGuard configuration, admin token and TL
 
 - **No handshake** — check the peer, UDP access, endpoint, provider key registration and system clock. **Unverified** — check `docker logs --tail 60 wayline`, the network namespace bind and host WireGuard/nftables support. If new apps alone fail, check bind propagation. See [Docker bind propagation](https://docs.docker.com/engine/storage/bind-mounts/#configure-bind-propagation).
 - **Upgrade** — keep `.env` and the named volume, replace the source files, then run `sh install.sh`. Check all selected routes after the upgrade.
-- **Remove** — first switch every selected app to direct and wait for each row to confirm. Then run `docker compose down` in this folder. This keeps the data volume. Removing the gateway while apps are guarded can intentionally leave those apps offline.
-- **Emergency recovery** — if the dashboard is unavailable, stop Wayline and restart only the affected application containers to recreate their network namespaces. This interrupts those apps and restores unguarded internet. Remove saved selections before starting sensitive apps again. Do not flush the host firewall.
+- **Remove** — first turn off Strict startup for each enrolled app to restore its Docker networks and release its LAN ports. Then switch every selected bridge app to direct and wait for each row to confirm. Then run `docker compose down` in this folder. This keeps the data volume. Removing the gateway while apps are guarded can intentionally leave those apps offline.
+- **Emergency recovery** — strict apps stay isolated across restarts. Restore Wayline with its original data volume, sign in with the admin token and switch off strict startup before changing their networks. For standard bridge apps, stopping Wayline and restarting an affected container recreates its network namespace and restores unguarded internet. This interrupts the app and can expose traffic. Do not flush the host firewall.
 
 ## Verify the build
 

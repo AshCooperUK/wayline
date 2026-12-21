@@ -1,19 +1,19 @@
 {
   "version": 2,
-  "updated_at": "2026-12-21T18:22:36Z",
+  "updated_at": "2026-12-21T18:43:47Z",
   "app_count": 1,
   "base_url": "https://raw.githubusercontent.com/AshCooperUK/wayline/main/dist",
   "apps": [
     {
       "id": "uk.ashcooper.wayline",
       "title": "Wayline",
-      "tagline": "Choose a WireGuard tunnel for each Docker app",
+      "tagline": "WireGuard VPN routing and leak checks for Docker apps",
       "category": "Network",
       "categories": [
         "network"
       ],
       "author": "AshCooperUK",
-      "developer": "AshCooperUK",
+      "developer": "Wayline (AshCooperUK)",
       "architectures": [
         "amd64",
         "arm64"
@@ -22,8 +22,8 @@
       "thumbnail": "",
       "compose_url": "/apps/uk.ashcooper.wayline/docker-compose.yml",
       "meta_url": "/apps/uk.ashcooper.wayline/meta.json",
-      "content_hash": "69fe6921",
-      "version": "0.2.2"
+      "content_hash": "bf00aca2",
+      "version": "0.3.0"
     }
   ]
 }

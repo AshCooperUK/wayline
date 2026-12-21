@@ -1,14 +1,14 @@
 {
-  "developer": "AshCooperUK",
+  "developer": "Wayline (AshCooperUK)",
   "author": "AshCooperUK",
   "repo": "https://github.com/AshCooperUK/wayline",
-  "tagline": "Choose a WireGuard tunnel for each Docker app",
+  "tagline": "WireGuard VPN routing and leak checks for Docker apps",
   "architectures": [
     "amd64",
     "arm64"
   ],
   "category": "Network",
-  "description": "Route selected Docker bridge apps through WireGuard with optional per-app VPN Guard.",
+  "description": "Route Docker apps through a WireGuard VPN with strict startup, LAN access, optional inbound ports, failover and usage history.",
   "tips": {
     "before_install": "Trusted LAN only. Requires rootful Docker, WireGuard, NET_ADMIN, SYS_ADMIN and Docker socket access. Never run alongside another Wayline instance.",
     "after_install": "Use HTTPS on port 8787. Run docker exec wayline cat /data/admin-token for initial login."
@@ -16,13 +16,13 @@
   "title": "Wayline",
   "base_url": "https://raw.githubusercontent.com/AshCooperUK/wayline/main/dist",
   "id": "uk.ashcooper.wayline",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "categories": [
     "network"
   ],
   "min_memory": 0,
   "min_image_size": {
-    "amd64": 54774354,
-    "arm64": 54454187
+    "amd64": 54780955,
+    "arm64": 54460572
   }
 }
