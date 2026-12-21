@@ -249,9 +249,26 @@ function table(){
  return header+bulk+(rows?`<table>${head}<tbody>${rows}</tbody></table>`:`<p class="empty">${state.apps.length?'No apps match your filters.':'Waiting for Docker containers…'}</p>`)
 }
 function details(a){
- let s=a.stats;
- show(a.name,`<p>${esc(a.image)}</p>${a.reason||a.error?`<div class="notice">${esc(a.reason||a.error)}</div>`:''}${grid([['Route',a.route],['Startup',a.strict?'Strict':'Standard'],['Primary VPN',a.selected?profileName(a.slot):'—'],['Failover',a.backup?profileName(a.backup):'Off'],['VPN Guard',a.guard?'Requested':'Off'],['State',a.state],['Network',a.networks.join(', ')||a.mode],...s?[['Downloaded',byte(s.rx)],['Uploaded',byte(s.tx)],['Download rate',speed(s.down)],['Upload rate',speed(s.up)],['TCP established',s.tcp],['UDP sockets',s.udp],['Packets received',s.packetsIn.toLocaleString()],['Packets sent',s.packetsOut.toLocaleString()],['Dropped packets',s.drops],['Interface errors',s.errors]]:[]])}<p>Snapshot of all non-loopback interfaces. Counters reset when an interface is recreated. Connections include established TCP and open UDP sockets.</p><div class="actions">${btn('startup','Strict startup','','ghost')+btn('usage:'+state.apps.indexOf(a),'History')+(a.route==='VPN'?btn('verify:'+state.apps.indexOf(a),'Verify IP & DNS'):'')+(!a.reason&&state.profile?btn('assign:'+state.apps.indexOf(a),'Choose VPN','','primary'):'')}</div>`)
+ const s=a.stats,i=state.apps.indexOf(a);
+ const route=[
+  ['Route',a.route],['Active VPN',a.route==='VPN'?profileName(a.active):'—'],
+  ['VPN Guard',a.guard?(a.route==='VPN'||a.route==='Blocked'?'On':'Requested'):'Off'],['Startup',a.strict?'Strict':'Standard'],
+  ['Primary VPN',a.selected?profileName(a.slot):'—'],['Failover',a.backup?profileName(a.backup):'Off'],
+  ['State',a.state],['Network',a.networks.join(', ')||a.mode]
+ ];
+ const usage=s?[
+  ['Downloaded',byte(s.rx)],['Uploaded',byte(s.tx)],['Download rate',speed(s.down)],['Upload rate',speed(s.up)],
+  ['TCP established',s.tcp],['UDP sockets',s.udp],['Packets received',s.packetsIn.toLocaleString()],['Packets sent',s.packetsOut.toLocaleString()]
+ ]:[];
+ show(a.name,`<section class="app-details" data-container="${esc(a.name)}">
+ <p class="detail-image">${esc(a.image)}</p>
+ ${a.reason||a.error?`<div class="notice">${esc(a.reason||a.error)}</div>`:''}
+ ${grid(route)}
+ ${s?`<div class="between detail-heading"><h3>Traffic</h3><small>${s.drops.toLocaleString()} dropped packets &nbsp;·&nbsp; ${s.errors.toLocaleString()} interface errors</small></div>
+ ${grid(usage)}<small>All non-loopback interfaces · Counters reset when an interface is recreated.</small>`:''}
+ <div class="actions">${btn('startup','Strict startup','ShieldCheck')+btn('usage:'+i,'History','Activity')+(a.route==='VPN'?btn('verify:'+i,'Verify IP & DNS','Globe'):'')+(!a.reason&&state.profile?btn('assign:'+i,'Choose VPN','Cable','primary'):'')}</div></section>`)
 }
+
 const guardText='VPN Guard blocks direct egress while attached. Bridge apps can send traffic before Wayline starts. Strict startup requires network_mode: none. VPN routing replaces Docker DNS and blocks outbound IPv6.';
 function render(){
  if(!state)return;
@@ -334,7 +351,7 @@ function settingsPanel(){
   <div class="between"><h3>Sign-in</h3><small class="mint">${enabled?'Password and token':'Token only'}</small></div>
   <p>${enabled?'Use either your password or the admin token to sign in.':'Set an optional password for everyday access.'} The admin token always works for recovery.</p>
   <div class="flex">${btn('password',enabled?'Change password':'Set password','LockKeyhole','primary')}${enabled?btn('removePassword','Remove password','','ghost'):''}</div>`;
- show('Settings',`<p>Wayline · 0.2.1 beta</p>${grid([['Appearance','Dark'],['Discovery','Automatic'],['Server',demo?'Offline demo':location.hostname],['Session',demo?'Simulated':'12 hours']])}${security}<div class="actions">${demo?btn('reset','Reset demo','RefreshCw'):btn('logout','Sign out','LogOut')}</div>`);
+ show('Settings',`<p>Wayline · 0.2.2 beta</p>${grid([['Appearance','Dark'],['Discovery','Automatic'],['Server',demo?'Offline demo':location.hostname],['Session',demo?'Simulated':'12 hours']])}${security}<div class="actions">${demo?btn('reset','Reset demo','RefreshCw'):btn('logout','Sign out','LogOut')}</div>`);
 }
 function passwordPanel(remove){
  const auth=state.auth;
@@ -420,7 +437,10 @@ function routes(names,enabled,guard=true,guardOnly=false){
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button[data-act]');if(!b)return;
- const [op,id]=b.dataset.act.split(':'), a=state?.apps[id];
+ const [op,id]=b.dataset.act.split(':');
+ const row=b.closest('[data-container]');
+ const a=row?state.apps.find(v=>v.name===row.dataset.container):state?.apps[id];
+ if(row&&!a){modal.close();return toast('Application list changed. Reopen the app.')}
  try{
   if(op==='close')return modal.close();
   if(op==='confirm'){b.disabled=true;return await dialogAction()}
@@ -505,7 +525,7 @@ function simulate(op,data){
   for(const a of state.apps){a.active=a.slot='0';a.backup=''}
  }
  if(op==='history')return {points:Array.from({length:{day:24,week:7,month:30}[data.period]},(_,i)=>({time:now-({day:23,week:6,month:29}[data.period]-i)*(data.period==='day'?3600:86400),rx:Math.floor(3e9*(1+Math.sin(i*3.1+.4))),tx:Math.floor(1e9*(1+Math.cos(i*2.4)))}))};
- if(op==='verify')return {forwarded:true,ip:'203.0.113.42',expected:'203.0.113.42',resolver:'192.0.2.13',reference:'192.0.2.13',dns:'127.0.0.11',upstream:state.profile.dns,time:now};
+ if(op==='verify')return {forwarded:true,ip:'203.0.113.42',expected:'203.0.113.42',resolver:'192.0.2.23',reference:'192.0.2.23',dns:'127.0.0.11',upstream:state.profile.dns,time:now};
  if(op==='remove')state.tunnels=state.tunnels.filter(t=>t.id!==data.slot);
  if(op==='profile'){
   if(!data.config.includes('[Interface]')||!data.config.includes('[Peer]'))throw Error('Include [Interface] and [Peer] in the sample profile.');
