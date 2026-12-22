@@ -47,7 +47,7 @@ def read_json(host, path, resolver, mtu, dev=net.WG):
         sock.connect((ip, 443))
         with ssl.create_default_context().wrap_socket(sock, server_hostname=host) as secure:
             secure.sendall((f"GET {path} HTTP/1.1\r\nHost: {host}\r\n"
-                            "User-Agent: Wayline/0.3.2\r\nAccept: application/json\r\n"
+                            "User-Agent: Wayline/0.5.0\r\nAccept: application/json\r\n"
                             "Connection: close\r\n\r\n").encode("ascii"))
             with http.client.HTTPResponse(secure) as response:
                 response.begin()
@@ -65,13 +65,13 @@ def parse_report(data):
         text = data.get(key)
         return " ".join(text.split())[:80] if isinstance(text, str) else ""
 
-    return dict(ip=str(address), city=label("city"), country=label("country"),
+    return dict(ip=str(address), city=label("city"), country=label("country"), code=label("country_code")[:2].upper(),
                 checked=int(time.time()))
 
 
 def lookup(resolver, mtu, dev=net.WG):
     try:
-        return parse_report(read_json("ipwho.is", "/?fields=success,ip,city,country", resolver, mtu, dev))
+        return parse_report(read_json("ipwho.is", "/?fields=success,ip,city,country,country_code", resolver, mtu, dev))
     except Exception:
         # Keep the address visible if the location provider is rate limited.
         return parse_report(read_json("api.ipify.org", "/?format=json", resolver, mtu, dev))
@@ -90,7 +90,7 @@ class ExitMonitor:
             self.generation += 1
             self.pending = False
             self.next_check = 0
-            self.result = None
+            self.result = self.previous = None
 
     def sample(self, profile):
         with self.lock:
@@ -101,7 +101,10 @@ class ExitMonitor:
                                  daemon=True).start()
             if self.result:
                 return dict(self.result, status="ready")
-            return {"status": "checking" if self.pending else "unavailable"}
+            response = {"status": "checking" if self.pending else "unavailable"}
+            if self.previous and 0 <= time.time()-self.previous["checked"] < 900:
+                response["previous"] = self.previous
+            return response
 
     def _worker(self, generation, resolver, mtu):
         try:
@@ -113,5 +116,7 @@ class ExitMonitor:
                 return
             self.pending = False
             self.result = result
+            if result:
+                self.previous = result
             complete = result and result["city"] and result["country"]
             self.next_check = time.monotonic() + (300 if complete else 90)

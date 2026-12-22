@@ -59,7 +59,22 @@ def main():
               "--sysctl", "net.ipv4.ip_forward=1", "--security-opt", "no-new-privileges:true", "--label", "io.wayline.gateway=true",
               "-v", "/var/run/docker.sock:/var/run/docker.sock:ro",
               "-v", "/var/run/docker/netns:/run/netns:ro,rslave", "--tmpfs", "/data:mode=0700",
-              command=("python", "server.py"))
+              # Only the lab gateway uses these synthetic tunnel-only TCP endpoints.
+              command=("python", "-c", """
+import health, socket, time, runpy, os
+def check(dev, mtu):
+    if dev == 'wlwg0' and os.path.exists('/tmp/simulate-loss'):
+        return None,None
+    with health.tunnel_socket(socket.SOCK_STREAM, 1, dev) as s:
+        try:
+            s.connect(('192.0.2.1' if dev=='wlwg0' else '192.0.3.1',8123))
+            return 3,'lab'
+        except OSError:
+            return None,None
+health.probe=check
+health.INTERVAL=6
+runpy.run_path('server.py',run_name='__main__')
+"""))
         ip = docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", prefix + "peer")
         pk = inside("peer", "wg", "genkey")
         client = inside("gateway", "wg", "genkey")
@@ -122,12 +137,47 @@ def call(op,body):
     except u.HTTPError as e:
         raise RuntimeError(e.read().decode()) from None
 call("login",{"token":pathlib.Path("/data/admin-token").read_text().strip()})
-result=call(sys.argv[1],json.load(sys.stdin))
+body=json.load(sys.stdin)
+if sys.argv[1] in ("ports","remove"):
+    for _ in range(20):
+        current=call("state",None)
+        if "revision" in current:
+            body["revision"]=current["revision"]
+            break
+        import time;time.sleep(.5)
+result=call(sys.argv[1],body) if sys.argv[1]!="meter" else call("state",None)["tunnels"][0].get("meter",{})
 if "apps" in result:
     result=[a for a in result["apps"] if a["name"].startswith(sys.argv[2])]
 print(json.dumps(result))
 """, op, prefix, data=json.dumps(body)))
         time.sleep(4)
+        if "--replacement" in sys.argv:
+            def current():
+                return next(a for a in request("state", None) if a["name"] == prefix+"a")
+
+            def inbound():
+                return inside("peer", "python", "-c",
+                              "import socket; socket.create_connection(('192.0.2.2',9812),2); print('ok')",
+                              check=False) == "ok"
+
+            app = current()
+            request("ports", dict(slot="0", rules=[dict(name=app["name"], id=app["id"],
+                    proto="tcp", port=9812, target=8123, source="192.0.2.1/32")]))
+            time.sleep(5)
+            expect(inbound(), "mapped TCP through WireGuard before update")
+            docker("rm", "-f", prefix+"a")
+            started.remove(prefix+"a")
+            time.sleep(5)
+            expect(current()["state"] == "missing" and not inbound(), "offline during update")
+            start("a", command=("python", "-m", "http.server", "8123"))
+            time.sleep(8)
+            new = current()
+            expect(new["id"] != app["id"] and new["route"] == "VPN" and new["guard"]
+                   and new["mapped"] == 1, "replacement inherited VPN and Guard")
+            expect(inbound(), "mapped TCP through WireGuard after update")
+            expect(probe("a", "192.0.2.1") and probe("a", "probe.test")
+                   and not probe("a", ip), "tunnel and DNS restored, direct route blocked")
+            return
         rows = request("state", None)
         expect(any(a["name"]==prefix+"b" and a["stats"]["tx"]>0 and a["stats"]["rx"]>0 for a in rows), "late discovery and traffic accounting")
         def lan():
@@ -149,9 +199,54 @@ print(json.dumps(result))
         time.sleep(.5)
         udp = inside("peer","python","-c","import socket;s=socket.socket(2,2);s.settimeout(3);s.sendto(b'echo',('192.0.2.2',17171));print(s.recv(32).decode())",check=False)
         expect(udp=="echo","inbound UDP on an unpublished port")
+        def meter():
+            return {(r["proto"],r["port"]):r for r in request("meter",None)["rows"]}
+        time.sleep(5)
+        first = meter()
+        expect(first["tcp",8123]["lastConnection"] and first["udp",17171]["rx"] == 1,
+               "all-ports mode separates TCP connections and UDP traffic")
         request("routes", dict(**route, twoWay=False))
         time.sleep(2)
         expect(not probe("peer","192.0.2.2"), "disabling inbound closes the VPN port")
+        second_app = next(a for a in rows if a["name"] == prefix+"b")
+        docker("exec","-d",prefix+"b","python","-m","http.server","8222")
+        def mapping(app,proto,port,target,source="0.0.0.0/0"):
+            return dict(name=app["name"],id=app["id"],proto=proto,port=port,target=target,source=source)
+        def via(port):
+            return inside("peer","python","-c",f"import socket;s=socket.create_connection(('192.0.2.2',{port}),1);print('yes')",check=False)=="yes"
+        rules=[mapping(app,"tcp",18123,8123),mapping(second_app,"tcp",18222,8222),
+               mapping(second_app,"udp",18123,18223,"192.0.2.1/32"),mapping(app,"tcp",18124,8123,"192.0.2.55/32"),
+               mapping(app,"tcp",18125,49999)]
+        request("ports",dict(slot="0",rules=rules))
+        time.sleep(5)
+        expect(via(18123) and via(18222), "one address delivers two distinct TCP ports to two apps")
+        expect(not via(8123) and not via(18124), "unlisted and source-restricted ports stay closed")
+        # Bind to the receiving address so a multihomed UDP socket replies on the
+        # same connection. An unrelated outgoing datagram is not a DNAT reply.
+        local=inside("b","ip","-4","-o","addr","show","dev","wltun0").split()[3].split("/")[0]
+        docker("exec","-d",prefix+"b","python","-c",
+               f"import socket,time;s=socket.socket(2,2);s.bind(('{local}',18223));data,addr=s.recvfrom(32);s.sendto(data,addr);time.sleep(20)")
+        time.sleep(.5)
+        result=inside("peer","python","-c","import socket;s=socket.socket(2,2);s.settimeout(3);s.sendto(b'echo',('192.0.2.2',18123));d,a=s.recvfrom(32);print(d.decode(),a[1])",check=False)
+        expect(result=="echo 18123","UDP reply returns on the same port as the inbound request")
+        time.sleep(5)
+        seen = meter()
+        tcp, datagram = seen["tcp",18123], seen["udp",18123]
+        expect(tcp["rx"] >= 2 and tcp["tx"] >= 1 and tcp["opened"] == 1 and tcp["lastConnection"],
+               "confirmed connection and bidirectional TCP packet totals")
+        expect(datagram["rx"] == datagram["tx"] == 1 and datagram["rxBytes"] == datagram["txBytes"] == 32,
+               "UDP packet and IPv4 byte counters exclude unrelated traffic")
+        expect(seen["tcp",18124]["status"]=="waiting" and seen["tcp",18125]["status"]=="closed",
+               "source-filtered traffic stays uncounted and closed target is flagged")
+        expect(not via(18125) and via(18123), "closed destination rejects, open app still reachable")
+        time.sleep(5)
+        later = meter()
+        expect(later["tcp",18123]["opened"]==2 and later["tcp",18123]["lastConnection"]>tcp["lastConnection"]
+               and not later["tcp",18125]["lastConnection"] and later["tcp",18125]["rx"]>0,
+               "totals survive firewall refresh, failed SYN is separate from last connection")
+        request("ports",dict(slot="0",rules=[]))
+        time.sleep(4)
+        expect(not via(18123) and not via(18222), "removing mappings closes both ports")
         request("startup", dict(**identity, enabled=True))
         time.sleep(5)
         expect(lan(), "strict mode preserves LAN port")
@@ -210,17 +305,46 @@ dnsmasq --no-resolv --no-hosts --address=/probe.test/192.0.3.1 --pid-file=/tmp/d
         expect(probe("strict","192.0.3.1") and probe("strict","probe.test") and not probe("strict",ip),
                "strict app and DNS use second VPN only")
         expect(probe("b","192.0.2.1") and not probe("b","192.0.3.1"), "simultaneous primary route")
+        inside("gateway","touch","/tmp/simulate-loss")
+        for _ in range(15):
+            if probe("b","192.0.3.1"):
+                break
+            time.sleep(2)
+        expect(probe("b","192.0.3.1") and not probe("a",ip), "failed internet checks trigger failover while WireGuard is still up")
+        inside("gateway","rm","/tmp/simulate-loss")
+        for _ in range(16):
+            if probe("b","192.0.2.1"):
+                break
+            time.sleep(2)
+        expect(probe("b","192.0.2.1") and not probe("b",ip), "confirmed internet recovery restores primary")
         inside("peer", "ip", "link", "set", "wgpeer", "down")
         inside("gateway", "ip", "link", "del", "wlwg0")
         time.sleep(8)
         expect(probe("b","192.0.3.1") and not probe("a","192.0.3.1") and not probe("b",ip),
                "only opted-in app fails over")
         inside("peer", "ip", "link", "set", "wgpeer", "up")
-        for _ in range(12):
+        for _ in range(23):
             if probe("b", "192.0.2.1"):
                 break
             time.sleep(3)
         expect(probe("b","192.0.2.1"), "automatic return to primary")
+        if os.getenv("WL_DELETE"):
+            request("remove",dict(slot="0",confirm=True,action="move",destination="1",default="1"))
+            time.sleep(6)
+            expect(probe("a","192.0.3.1") and probe("b","192.0.3.1"),"deleting default moves apps to chosen VPN")
+            request("remove",dict(slot="1",confirm=True,action="block"))
+            time.sleep(5)
+            expect(not probe("a",ip) and not probe("b",ip) and lan(),"last VPN removed with internet blocked and LAN retained")
+            request("profile",dict(slot="new",name="New",config=conf))
+            time.sleep(6)
+            expect(not probe("a","192.0.2.1") and not probe("a",ip),"importing another VPN does not reuse held app assignments")
+            request("routes",dict(names=[prefix+"a",prefix+"b"],slot="0",enabled=True,guard=True))
+            time.sleep(5)
+            expect(probe("a","192.0.2.1"),"blocked app can be explicitly reassigned")
+            request("remove",dict(slot="0",confirm=True,action="direct",allowDirect=True))
+            time.sleep(6)
+            expect(probe("a",ip) and probe("b",ip),"confirmed direct removal restores Docker internet")
+            return
         request("startup", dict(**identity, enabled=True))
         request("routes", dict(**route, twoWay=True))
         time.sleep(5)

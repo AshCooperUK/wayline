@@ -1,8 +1,47 @@
 # Wayline
 
-A dark, self-hosted dashboard for routing Docker applications through independent WireGuard tunnels. Built for CasaOS and regular Linux Docker Engine. Version 0.3.2 is a beta.
+A dark, self-hosted dashboard for routing Docker applications through independent WireGuard tunnels. Built for CasaOS and regular Linux Docker Engine. Version 0.7.2 is a test build.
 
 **Try the interface first.** Open `web/index.html` directly in a desktop browser. The file version uses simulated data in memory. The HTTPS dashboard talks to Docker. Never paste real keys into the demo.
+
+## Allow local app communication (0.7.2 test)
+
+Choose **Network access** on a stack, or open an app’s details and select **Network access**. Turn on **Allow local app communication** to keep the suggested connections local. Expand **Choose local apps** to review each source and destination, adjust the checkboxes and save. Turn the switch off to suspend the exceptions while remembering your choices.
+
+- Wayline suggests services in the same Compose project on a shared Docker bridge, plus matching local connections seen during sampling. It lists other reachable Docker services for manual selection. A dashboard group alone does not grant access. New destinations require approval.
+- A bridge entry permits TCP and UDP to that one container at its private IPv4 address. Wayline resolves unambiguous Docker service names and simple aliases locally. A published port entry permits only that protocol and port on a detected private server address. Keep access limited to trusted apps.
+- Rules are directional. For an app that calls another app, enable the link on the caller. No new listening ports are published. Ordinary internet traffic retains the selected VPN and Guard policy.
+- With **Strict startup**, Wayline uses a private relay for selected services. It keeps Docker isolation and never adds a LAN or internet route. A port selection connects only to the mapped app port. For a shared network, use the service name after isolation changes its address. The relay follows the first 48 detected listening ports per protocol, excluding DNS port 53. The destination sees a local connection. Choose trusted services only, especially proxy apps or services that trust local clients. Links can pause while the VPN or Wayline is offline.
+- Docker apps created with networking disabled can call selected published ports. They have no original bridge for service discovery. Host networking, shared network namespaces and unsupported services stay excluded. A direct app continues to follow Docker’s normal networking.
+- Settings are stored in `/data/app-links.json`. Wayline refreshes addresses from Docker. Compose replacements must match the name, project, service, replica and image repository. Standalone apps without stable Compose metadata require reselection after replacement. Unavailable targets remain inactive.
+
+## Network map and live connections (0.7.0 test)
+
+Open **Network** to see which apps have active connections. Select a VPN, app or location to narrow the list. Search for a city, address or port. Select a connection to locate its public peer, zoom and pan the map, or pause updates to inspect a busy list. Dragging an eligible app onto a VPN opens the route dialog for review. The route only changes when you confirm.
+
+- Lines join the reported VPN exit to approximate public peer locations. They represent the app's assigned route and can include inbound connections. Direct peers are blue dots. Local and unknown addresses remain in the list.
+- The monitor samples established TCP and connected UDP sockets in eligible running containers while the page is open. Short connections may be missed. TCP counters and latency depend on what the kernel reports. The Last 5 min view holds up to 5,000 observations in the browser and clears when you leave Network.
+- Peer addresses are located inside Wayline with [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) by [DB-IP](https://db-ip.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The map uses simplified [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) boundaries. To refresh the bundled database, update GEO_MONTH and GEO_SHA256 (uncompressed file) together at build time.
+
+## Notifications
+
+Open the bell to see current application issues and mark them read. Stopped containers (exit 0 or 143) appear here as information. Docker cannot always distinguish an intentional stop from another SIGTERM. Unexpected exits and missing assignments also show on the dashboard. System and connectivity warnings remain visible.
+
+Dismiss hides an issue without changing its route or Guard. Expand Dismissed to restore it. The single administrator's read and dismissal choices persist in /data/notifications.json across browsers and restarts. Wayline clears resolved incidents on the next successful scan. A recurrence after an observed recovery gets a new notification.
+
+**Automatic restore (0.6.1 test)** runs on every Docker scan. Wayline stores the enrolled container ID, image repository and Compose labels in /data/recovery.json. Keep the data volume. A replacement must use the same repository (tags and digest pins can change), compatible network mode and matching Compose project, service and replica labels. Standalone containers must keep their name. A unique Compose replica can also change its generated name. An app group or matching display name alone never authorises access. Treat control of Docker and its labels as trusted.
+
+During an update Wayline pauses inbound access and keeps known settings for 24 hours. Once the old ID is gone and the replacement matches, it rebinds the primary VPN, backup, Guard, inbound rules and local ports with their original addresses, source limits and on/off choices. Strict startup is re-enrolled using the replacement’s networks. See Activity for recovery events. With a different repository or conflicting identity, automatic transfer pauses. Confirm the app before reconfiguring it.
+
+Stopped containers stay listed. Missing VPN assignments expire after at least three successful scans and a fresh Docker lookup. Legacy missing assignments without a recorded identity retain the five-minute grace period. Forget application removes missing assignments sooner. Bandwidth history, profiles and Docker data stay intact.
+
+## Live inbound diagnostics
+
+Open **WireGuard → Ports → Live diagnostics**. Use **Port settings** to edit mappings. The live tab always shows the saved rules. Each row counts allowed IPv4 packets and bytes including IP headers in both directions after the gateway filter. The listener check looks for a matching socket at the Wayline address or a wildcard bind. A detected listener does not guarantee application health or provider forwarding.
+
+Last connection records the sample when Wayline first sees an established TCP flow acknowledged by the client. A bare SYN does not count. UDP shows the most recent incoming datagram. Replies must belong to the same translated flow. A multihomed UDP application replying from another address can create a separate outbound flow. Check its bind address if no matching replies appear.
+
+Times have scan-level precision, typically a few seconds. Receiving traffic covers the last 15 seconds. Counters start afresh when the active forwarding rules change or the controller restarts. All-ports discovery tracks up to 4096 entries per protocol and direction, expires inactive entries after 24 hours and displays up to 256 rows with recent traffic first. No packet contents or remote client addresses are logged. Metering uses nftables dynamic sets in the private gateway namespace. If unavailable, Wayline reports the failure and retries independently of traffic forwarding.
 
 ## Community store
 
@@ -69,7 +108,7 @@ The command reads the existing token. It does not reset the password, rotate the
 
 ## Your first tunnel
 
-- Export a standard WireGuard client configuration from your provider. Use a dedicated key for this server. Drag the `.conf` onto the dashboard, click **Import config**, or paste the text. Name it and choose **Save & connect**. This adds a new profile. Use **WireGuard → Replace** to update an existing profile and keep its assignments.
+- Export a standard WireGuard client configuration from your provider. Use a dedicated key for this server. Drag the `.conf` onto the dashboard, click **Import config**, or paste the text. Name it and choose **Save & connect**. This adds a new profile. Use **WireGuard → Manage → Replace** to update an existing profile and keep its assignments.
 - Use one interface and one default peer, an IPv4 address, an IPv4 or hostname endpoint with port, and `AllowedIPs = 0.0.0.0/0`. Additional peers with distinct IPv4 routes and public keys are supported. The full-tunnel peer determines connection status. IPv6 fields alongside IPv4 are ignored. Outbound IPv6 is blocked on routed apps. The first IPv4 DNS server is used, defaulting to `1.1.1.1` inside the tunnel. Use IP addresses for DNS. MTU defaults to 1380 and keepalive to 25 seconds. ListenPort is ignored. Recognized PostUp and PostDown policy rules for provider default routes are discarded. Wayline sets its own routes. Other scripts, custom route tables, split tunnels and proprietary extensions are unsupported.
 - Wait for **Connected**, then enable **Use VPN** beside an app. To route several, tick their boxes and choose **Route via VPN**. Review the impact, then confirm. VPN Guard starts on for new selections. Wait for the row to show **Via VPN**. A profile alone changes no existing app.
 - Multi-container Compose projects start collapsed. Click the stack name or chevron to see the individual service switches. The stack checkbox selects all eligible matching containers for a bulk action, including collapsed services. A partial check means only some are selected. Search and filters expand matching stacks. Summary rates, usage and connections count matching services with available statistics. Standalone containers keep their own rows.
@@ -82,6 +121,18 @@ Add up to 16 profiles. The first is the default for new routes and upgrades. Ope
 
 Automatic failover is off until a different backup is chosen for an app. With failover enabled Guard is required. A setup error, a missing first handshake after 30 seconds or a handshake older than 190 seconds selects a connected backup. A fresh primary handshake restores the primary route. Both paths can interrupt existing connections. Manually pausing a primary blocks guarded traffic. A provider that still handshakes during an internet outage may not trigger failover.
 
+## Application groups and home network access (0.6.0 test)
+
+Open **Overview → Applications → Network access** on a stack, or open an app and choose **Network access**. Check that the detected address belongs to your home network. Switch on a recognised service to share it with that network. Changes apply immediately. Already published Docker ports stay under their existing owner. Their presence does not confirm reachability or access permissions.
+
+**Advanced** lets you choose a service and LAN address, remap a TCP or UDP port, restrict access to one device or several comma-separated private IPv4 networks, and check traffic. Changes there require **Save LAN access**. Public VPN ports use their own editor. If a device uses a public hostname, a local DNS override may be needed. Consider all services on that name before changing DNS. Wayline does not edit your router or DNS records.
+
+Only share services that authenticate local callers. The proxy connects from the app's own bridge address, so services that trust local connections might grant extra permissions. Keep admin tools and internal mail relays private. Source restrictions apply to the IP that reaches the server. Avoid forwarding router ports to these listeners.
+
+LAN rules require a private IPv4 address on a detected host interface, Docker's default network namespace and an independent, running app on an IPv4 bridge. VPN Guard and strict startup are independent. LAN listeners are local to Wayline, stop when it stops and resume after it starts. Counters reset when the listener restarts. Wayline reopens local rules for recognised replacements when the address and port remain available. Up to 16 ports per service and 48 overall are supported.
+
+**Applications → Groups** shows how Wayline recognised each service. It uses Compose, Swarm and app labels, app folders and network relationships. Sharing a common bridge alone does not merge apps. Use this panel to join services, create a group, show a service separately or restore automatic grouping. Manual choices follow container names and only affect presentation and which members are offered in group controls. Grouping never automatically assigns a VPN or opens ports. Back up `groups.json` and `lan.json` alongside the rest of the data volume if present.
+
 ## Strict startup with local access
 
 1. Select a running app, choose its VPN and enable Guard. Wait for **Via VPN** or **Blocked**.
@@ -93,7 +144,22 @@ On Docker Engine 28+ Wayline saves the original bridge endpoints, attaches a pri
 
 For apps with fixed published TCP or UDP ports, an unprivileged relay uses the same Wayline image without the Docker socket, host mounts or Linux capabilities. It publishes the original IPv4 LAN ports, accepts private, loopback, link-local and shared-address clients, and connects only to the app on its isolated network. The app sees the relay address. Check app authentication and trusted-proxy settings. Upstream proxies and NAT can make a remote client appear local. Keep WAN forwards to administration pages disabled.
 
-This mode does not preserve Docker service discovery, direct network dependencies, dynamic host ports, explicit IPv6 bindings, public host addresses or legacy Docker links. It supports up to 256 TCP/UDP port mappings. Restoring dynamic bridge addresses can assign a different IP. Strict startup covers restarts of the enrolled container. An external tool that recreates it or adds another network can bypass its isolation. A replacement needs fresh enrolment. Keep the Wayline data volume until the original networks are restored.
+Use Allow local app communication to restore selected service names and connections. Automatic Docker discovery inside the isolated app, dynamic host ports, explicit IPv6 bindings, public host addresses and legacy Docker links are unavailable. It supports up to 256 TCP/UDP port mappings. Restoring dynamic bridge addresses can assign a different IP. Strict startup covers restarts of the enrolled container. An external tool that recreates it or adds another network can bypass its isolation. Wayline re-enrols recognised replacements after discovery. A new bridge container can send traffic before that scan. Use Docker network mode `none` from creation when that gap is unacceptable. Keep the Wayline data volume until the original networks are restored.
+
+## Delete a VPN
+Open **WireGuard → Manage → Delete VPN** on any tile. When deleting the default, choose another default if one remains. For apps using the deleted primary choose **Block internet until reassigned** (the default), **Reassign to another VPN**, or **Use direct internet** with the additional acknowledgement. This applies to the primary apps together. A deleted backup is cleared without changing the primary. Inbound assignments are never transferred to another VPN.
+
+Blocked apps remain guarded after deleting the last VPN, including after a new import. Open **Overview → App details → Choose VPN** to explicitly assign a new primary. Use strict startup for protection before Wayline attaches. Choosing direct also restores managed Docker bridges. Containers created with no network stay isolated. Profiles are removed from active settings. Existing backup copies are unaffected.
+
+## Share a public VPN address
+
+On **Overview → Applications**, choose **Two-way VPN** on a stack row. The number beside it counts services with inbound rules. If the stack uses multiple primary VPNs, select one before editing. Each service needs a primary VPN and Guard. Use **Other services** to assign one. Containers sharing a network use the network owner's ports.
+
+Turn on a service and choose a detected port or **Custom port**. Set the public VPN port, the listening port inside the container, and an optional source IPv4 address or network. Choose **Save mappings**. Switching a service off and saving removes its inbound rules and keeps its outbound route. Rules belonging to other stacks stay in place. Use **Inbound ports** for live diagnostics or to change exclusive all-ports mode.
+
+Assign each app to the same primary VPN with Guard on. Open **WireGuard → Ports → Selected ports**. Add a mapping for each TCP or UDP service. For example, TCP 80 to app A on 8080 and TCP 443 to app B on 8443. The VPN port is the destination port that arrives over WireGuard after any provider-side translation. The app port is internal to the container, independent of the Docker host port. Listening port hints are a snapshot and can include sockets that are unreachable over the VPN.
+
+Use a source IPv4 address or CIDR to restrict a mapping. Leaving it empty allows every source that reaches the VPN. Either protocol can use the same number once, but a duplicate protocol and port is rejected. Saving replaces that profile’s entire inbound rule set. Outbound only clears it, and all-ports mode grants one app exclusive use. Shared mappings require a provider or peer that delivers inbound IPv4 traffic. Wayline does not configure your provider or publish additional LAN ports. Rules require the selected primary and follow the container ID only after a verified replacement.
 
 ## Two-way VPN
 
@@ -112,17 +178,27 @@ This forwards incoming IPv4 TCP and UDP traffic addressed to that WireGuard inte
 
 The dashboard loads HTTPS icons from CasaOS Docker labels in your browser. Missing or unreachable icons use local artwork. Icon hosts can see the browser’s IP.
 
+## VPN health in the 0.5.0 test build
+
+On WireGuard, each profile has Health, Apps, Ports and Manage controls. Apps shows primary and backup assignments. Choose an app and review the route before saving. Moving a two-way app to another VPN clears its old inbound access.
+
+Click a tile for live health details. The three-dot menu lets you rename or recolour a profile, change its position, reconnect it, replace its configuration or delete a profile. Drag the grip to reorder on desktop. Reordering tiles leaves the default unchanged. Click the app count to filter by primary assignment. Rates follow the VPN currently carrying each app, including failover.
+
+Every enabled tunnel checks TLS via a device-bound IPv4 socket about every 20 seconds. It tries Cloudflare (1.1.1.1, cloudflare-dns.com) then Google (8.8.8.8, dns.google) on port 443 if needed. These services see the VPN exit address. Latency is the TCP connect time for a verified TLS destination. This tests reachability to those services only. It does not test the provider DNS or every website. If both destinations are filtered, disable internet monitoring in that tile’s menu to use handshake checks alone.
+
+A missed check shows Degraded. Three consecutive misses trigger recovery even if WireGuard still has a handshake. Wayline retries with increasing delays capped at five minutes. Two passing checks confirm internet recovery before failback. Pausing disables automatic recovery. A guarded app without a usable backup stays blocked while reconnecting. Apps with Guard disabled can use direct internet during outages. The 24h figure is the percentage of passing checks observed, excluding pauses and periods when Wayline was stopped. Samples persist in /data/health.sqlite. The country flags use flag-icons 7.9.0 (MIT, see web/flags/LICENSE).
+
 ## Reading the dashboard
 
 Overview shows each saved tunnel, including paused profiles. Use the power button on its tile to pause or connect that tunnel. The VPN traffic chart groups app transfer rates by the active tunnel. Match each line to the colour on its tile. Downloads use solid lines and uploads use dashed lines. Select a VPN in the legend to isolate it or choose **All VPNs** to compare them. Header totals always include all VPNs.
 
 **WireGuard IP** is the IPv4 address assigned by the profile. **Public VPN IP** is the IPv4 address a website sees when the Wayline gateway connects through the tunnel. The city and country are approximate and can differ between databases. Hover over the location to see the last check time.
 
-After a handshake, Wayline checks [ipwho.is](https://ipwho.is/) over HTTPS. If that fails, it tries [ipify](https://www.ipify.org/) for the address alone. These services see the VPN exit IP. DNS and HTTPS sockets for these checks are bound to WireGuard, using the profile's DNS resolver. No profile, key or application list is sent. Wayline clears the result on a profile change, peer endpoint change, pause or loss of connected status. It checks again every five minutes while connected and retries missing or incomplete results after 90 seconds. Lookup failures do not change routing or VPN Guard.
+After a handshake, Wayline checks [ipwho.is](https://ipwho.is/) over HTTPS. If that fails, it tries [ipify](https://www.ipify.org/) for the address alone. When a verified exit lacks a country code, Wayline also checks the bundled database for the city and flag. If a check fails entirely on the same connected endpoint, Wayline can show a clearly labelled last known result for up to 15 minutes. These services see the VPN exit IP. DNS and HTTPS sockets for these checks are bound to WireGuard, using the profile's DNS resolver. No profile, key or application list is sent. Wayline clears the result on a profile change, peer endpoint change, pause or loss of connected status. It checks again every five minutes while connected and retries missing or incomplete results after 90 seconds. Lookup failures do not change routing or VPN Guard.
 
 ## What protection covers
 
-Wayline polls Docker every three seconds plus scan time. It remembers selections by exact container name so a replacement with the same name inherits the rule. New names appear automatically and keep their Docker networking until selected. Every routed app needs its own unprivileged Docker bridge or isolated network namespace. Host, shared, privileged, network-admin and unsupported network modes are shown as unavailable. Containers sharing a selected namespace can be affected together. Treat all containers and administrators as trusted.
+Wayline polls Docker every three seconds plus scan time. It checks the saved identity before restoring rules to a replacement. New names appear automatically and keep their Docker networking until selected. Every routed app needs its own unprivileged Docker bridge or isolated network namespace. Host, shared, privileged, network-admin and unsupported network modes are shown as unavailable. Containers sharing a selected namespace can be affected together. Treat all containers and administrators as trusted.
 
 While attached, nftables in the application namespace permits local loopback, replies to incoming traffic and new IPv4 egress only via the Wayline link. A dedicated virtual Ethernet pair carries the traffic to the gateway's own network namespace. The gateway forwards that traffic only over WireGuard. TCP handshakes on the app's VPN link advertise at most 1280 bytes of payload or the configured MTU minus 40, whichever is smaller. This prevents large HTTPS replies from stalling on the tunnel. Losing the tunnel or the gateway leaves the app-side guard in place. No host-wide routing rules are installed. DNS requests on port 53 are redirected through the selected resolver. Expect Docker service names and outbound LAN connections to stop working. Published web interfaces can still accept inbound connections. Direct IP connections already open before selection may break.
 

@@ -1,5 +1,6 @@
 """Single controller process with a threaded HTTPS web server."""
 import collections
+import ipaddress
 import os
 import secrets
 import subprocess
@@ -10,6 +11,7 @@ from flask import Flask, request, jsonify, abort
 from controller import Controller
 from access import Credentials
 import verify
+from connections import Monitor
 
 ROOT = Path(__file__).parent
 
@@ -17,6 +19,7 @@ ROOT = Path(__file__).parent
 def create(controller, token):
     app = Flask(__name__, static_folder=str(ROOT / "web"), static_url_path="")
     app.config["MAX_CONTENT_LENGTH"] = 65536
+    monitor = Monitor()
     sessions = {}
     failures = collections.defaultdict(list)
     lock = threading.Lock()
@@ -76,7 +79,15 @@ def create(controller, token):
             if expires <= now:
                 return jsonify(error="Sign in to continue."), 401
             if request.method == "GET" and op == "state":
-                return jsonify(**controller.state, auth=auth_info(fresh_until > now))
+                state = monitor.enrich(controller.state)
+                hosts = (state.get("local") or {}).get("hosts", [])
+                try:
+                    client = ipaddress.ip_address(addr)
+                    nearby = [h["host"] for h in hosts if client in ipaddress.ip_network(h["network"])]
+                except ValueError:
+                    nearby = []
+                return jsonify(**state, nearby=nearby[0] if len(nearby) == 1 else None,
+                               auth=auth_info(fresh_until > now))
             if request.method != "POST":
                 abort(405)
             if op == "logout":
@@ -104,6 +115,8 @@ def create(controller, token):
                 sessions.clear()
                 return issue_session(now, False)
         try:
+            if op == "connections":
+                return jsonify(monitor.read(controller.state))
             if op == "verify":
                 return jsonify(verify.check(controller, body.get("name")))
             if op == "history":
