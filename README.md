@@ -15,13 +15,27 @@ Choose **Network access** on a stack, or open an app’s details and select **Ne
 - Docker apps created with networking disabled can call selected published ports. They have no original bridge for service discovery. Host networking, shared network namespaces and unsupported services stay excluded. A direct app continues to follow Docker’s normal networking.
 - Settings are stored in `/data/app-links.json`. Wayline refreshes addresses from Docker. Compose replacements must match the name, project, service, replica and image repository. Standalone apps without stable Compose metadata require reselection after replacement. Unavailable targets remain inactive.
 
-## Network map and live connections (0.7.0 test)
+## Network map and live connections (test)
 
 Open **Network** to see which apps have active connections. Select a VPN, app or location to narrow the list. Search for a city, address or port. Select a connection to locate its public peer, zoom and pan the map, or pause updates to inspect a busy list. Dragging an eligible app onto a VPN opens the route dialog for review. The route only changes when you confirm.
 
-- Lines join the reported VPN exit to approximate public peer locations. They represent the app's assigned route and can include inbound connections. Direct peers are blue dots. Local and unknown addresses remain in the list.
+- Hover over a map line or a Traffic paths row to inspect the Docker apps, remote IPs, ports, protocols, connection counts and measured TCP speeds. Select an app in the popup to filter the map. Tap a line on a phone, or focus it with the keyboard and press Enter. Escape closes the popup.
+- Lines show the assigned route and can include inbound peers. Arrows show measured traffic direction. Private and unmapped addresses remain in the list. Hover over a pin or route card for app totals.
+- An optional server marker adds server-to-VPN and direct lines. To enable it, place the server's public IP alone in `/data/map-ip` inside the container. Update this private file when the address changes. Wayline checks it every five minutes and uses the local city database. An ISP location can be far from the server. Without this file, VPN exits and public peers still appear.
 - The monitor samples established TCP and connected UDP sockets in eligible running containers while the page is open. Short connections may be missed. TCP counters and latency depend on what the kernel reports. The Last 5 min view holds up to 5,000 observations in the browser and clears when you leave Network.
 - Peer addresses are located inside Wayline with [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) by [DB-IP](https://db-ip.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The map uses simplified [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) boundaries. To refresh the bundled database, update GEO_MONTH and GEO_SHA256 (uncompressed file) together at build time.
+
+### Hostnames on connection lines
+
+Inspecting a line or path asks the authenticated controller for reverse DNS (PTR) names of recent public peers. The controller sends DNS queries through the active tunnel to its configured resolver for VPN apps, and uses the container resolver for direct apps. VPN queries never retry via direct DNS. The resolver sees the requested addresses. Wayline caches results briefly in memory. Missing records leave the IP and port visible.
+
+For servers without PTR records, you can list expected destinations in the private data volume at `/data/peer-domains.json`. Restart Wayline after editing the list. For example, a container named `reader` could use the following entry.
+
+```json
+[{"app":"reader","port":443,"host":"files.example.org"}]
+```
+
+Wayline checks up to 64 configured entries. A **DNS match** means a configured hostname for that container and remote port resolved to the observed IP through the same route. Multiple names can share an address. Neither a DNS match nor a PTR record proves the exact domain requested. Wayline does not inspect traffic payloads.
 
 ## Notifications
 

@@ -77,3 +77,96 @@ nav button{padding-inline:3px}.bar .hint span{display:none}
 @media(max-width:700px){
 nav{overflow:auto;scrollbar-width:thin}.at-summary{padding:14px 12px 7px;font-size:11px;gap:7px}.at-controls{position:static;justify-content:center;padding:4px 0}.at-controls button{width:41px}.at-foot{padding:10px 12px;flex-wrap:wrap;gap:4px}.at-head,.at-apps{padding:14px}.at-filters .search,.at-filters .search input{width:100%}#atlas .at-scroll{max-height:430px}#atApps{max-height:134px}#atApps button{max-width:100%}.at-filters select{flex:1}
 }
+/* Server traffic map */
+#atlas .at-summary{padding:6px 18px 8px;gap:9px;font-size:12px}
+#atlas .at-controls{top:14px}
+#atlas .at-map{justify-content:flex-start}
+.af-host,.af-rates,.af-key,.af-key span,.af-server{display:flex;align-items:center}
+.af-host{padding:14px 204px 0 18px;gap:19px;flex-wrap:wrap;min-height:46px}
+#atlas .af-server{font-size:16px;font-weight:670;gap:8px;background:none;padding:0;border:0;color:#f5ffff}
+.af-server small{font-weight:450;color:#aabfd0;font-size:13px}
+.af-led{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 4px #50e3c21c}
+.af-rates{font-size:13px;gap:14px;font-variant-numeric:tabular-nums;font-weight:600}
+.af-in{color:#67f4ce}
+.af-out{color:#cfb9ff}
+.af-key{gap:14px;padding:9px 18px 0;font-size:12px;flex-wrap:wrap;color:#c5d9e9}
+.af-key span{gap:6px}
+.af-key i{width:18px;border-top:2px solid #b1c5d7}
+.af-key .af-blue{border-color:#63b8fc}
+.af-key .af-dashes{border-top-style:dashed}
+#atlas .at-foot{padding-top:6px}
+#atlas #paths path{animation:none;stroke-dasharray:none;stroke-width:1.8px}
+#atlas #paths .af-tunnel{stroke-width:2.7px}
+#atlas #paths .af-peer{stroke-dasharray:5 5}
+#atlas #paths .af-arrow{stroke-width:2.6px;stroke-linejoin:round;filter:drop-shadow(0 1px 1px #061628)}
+#atlas #paths .af-run{stroke-dasharray:2 31;stroke-width:4px}
+@media(prefers-reduced-motion:no-preference){
+ #atlas #paths .af-run:not(.af-still){animation:server-flow 1.5s linear infinite}
+ #atlas #paths .af-run.af-receive{animation-direction:reverse}
+}
+@keyframes server-flow{to{stroke-dashoffset:-33}}
+#atlas #ocean .af-label{fill:#adffeb;font-size:13px;font-weight:700;stroke:none}
+#atlas #atTip{font-size:12px;max-width:206px;overflow-wrap:anywhere}
+.af-flows{margin-top:18px;padding:14px 18px 9px}
+.af-flows h2 small{margin-left:5px;border-radius:6px;background:#253345;font-size:12px;padding:2px 7px;color:#c2d5ed}
+.af-flows .between{gap:15px;margin:0 0 9px}
+#afRows{overflow:auto;max-height:215px;scrollbar-width:thin}
+#atlas #afRows button{width:100%;min-width:0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;padding:10px 5px;display:grid;grid-template-columns:minmax(0,1fr) 20px minmax(0,1.13fr) 20px minmax(0,1.2fr) minmax(136px,.85fr);gap:16px;text-align:left}
+#atlas #afRows button:hover{background:#ffffff06}
+.af-name,.af-name strong,.af-name small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.af-name strong{font-size:13px;font-weight:600}
+.af-name small{font-size:12px;margin-top:1px}
+.af-name .dot{display:inline-block;margin-right:7px}
+.af-join{color:var(--r);font-size:17px}
+#afRows .af-rates{justify-content:flex-end;flex-wrap:wrap;row-gap:0}
+.af-empty{display:block;padding:12px 0}
+@media(max-width:1050px){.af-host{gap:10px}.af-host .af-rates{font-size:12px}.af-flows{padding-inline:12px}#atlas #afRows button{gap:7px}}
+@media(max-width:700px){
+ #atlas .af-host{padding:13px 12px 3px;gap:7px 14px;justify-content:space-between}
+ #atlas .at-summary{padding:6px 12px}
+ #atlas .at-controls{padding:5px 0}
+ .af-host .af-server small{font-size:11px}
+ .af-host .af-rates,.af-key{gap:8px}
+ .af-key{font-size:10.5px;justify-content:center;gap:6px 11px;padding:7px 7px 0}
+ .af-key i{width:12px}
+ .af-flows .between>small{display:none}
+ #atlas #afRows button{grid-template-columns:minmax(0,.8fr) 12px minmax(0,1fr) 12px minmax(0,1.15fr);gap:5px 4px}
+ #afRows .af-rates{grid-column:1/-1;justify-content:flex-start;font-size:12px}
+ .af-name small{font-size:10px}.af-name strong{font-size:11px}.af-join{font-size:12px}
+ #atlas #ocean text{font-size:10px}
+}
+
+.af-server small{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+
+/* Socket inspection */
+#atlas #paths .at-hit{pointer-events:stroke;stroke:transparent;stroke-width:15px;fill:none;cursor:pointer;stroke-dasharray:none}
+#atlas #paths .at-inspecting .af-edge,#atlas #paths [data-line]:focus-visible .af-edge{stroke-width:3.6px;opacity:1;filter:drop-shadow(0 0 3px currentColor)}
+#atlas #paths [data-line]:focus-visible{outline:none}
+#atlas #pins .at-inspecting circle{stroke:#fff}
+#atlas #atTip{
+ position:fixed;z-index:110;pointer-events:auto;isolation:isolate;width:min(303px,calc(100vw - 16px));max-width:none;
+ max-height:min(425px,65vh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ background:#101c2a;color:var(--main);border:1px solid #455e77;border-radius:12px;
+ padding:0;box-shadow:0 12px 30px #03091480;font-size:12px;cursor:auto
+}
+#atlas #atTip[hidden]{display:none}
+.at-tiphead{padding:12px 14px 10px;background:linear-gradient(115deg,#16343d,#18283e)}
+.at-tiphead b{font-size:14px;line-height:1.35}
+.at-tiphead small,.at-tipempty,#atlas #atTip button small{display:block;color:#adc1d7;font-size:12px}
+.at-tiphead div{margin-top:6px;color:var(--mint);font-weight:600}
+#atlas #atTip button{display:block;padding:10px 14px;border:0;border-top:1px solid #2a3e54;width:100%;border-radius:0;white-space:normal;overflow-wrap:anywhere;background:none;text-align:left;font-size:13px}
+#atlas #atTip button:hover,#atlas #atTip button:focus-visible{background:#20354a;color:#fff;outline-offset:-2px}
+.at-tipname{display:flex;align-items:center;gap:8px}
+.at-tipname strong{min-width:0}
+.at-tipname b{font:600 11px/1.5 'Segoe UI',sans-serif;color:#d4e4f6;background:#283f55;padding:1px 7px;border-radius:6px;margin-left:auto}
+#atlas .at-tipname .brand-icon,#atlas .at-tipname .casa-icon,#atlas .at-tipname .ico{height:17px;width:17px;flex:none}
+#atlas #atTip .af-rates{font-size:12px;flex-wrap:wrap;margin:3px 0 0 25px;gap:2px 13px}
+#atlas #atTip button small{margin-left:25px}
+.at-tipempty{padding:12px}
+@media(pointer:coarse){#atlas #paths .at-hit{stroke-width:21px}}
+
+/* Group repeated connections to the same host and port. */
+#atlas #atTip.at-has-peers{width:min(360px,calc(100vw - 16px))}
+#atlas #atTip .at-endpoint{display:grid;gap:3px;padding-top:7px;margin:7px 0 0 25px;border-top:1px solid #294054;font-size:12px;font-weight:400;line-height:1.35;overflow-wrap:anywhere;color:#c9defa}
+#atlas #atTip .at-endpoint span:last-child{font:12px/1.4 ui-monospace,Consolas,monospace;color:#a6cad5}
+@media(max-width:480px){#atlas #atTip .at-endpoint{margin-left:0}}

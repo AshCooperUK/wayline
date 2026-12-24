@@ -12,6 +12,7 @@ from controller import Controller
 from access import Credentials
 import verify
 from connections import Monitor
+from peer_names import PeerNames
 
 ROOT = Path(__file__).parent
 
@@ -20,6 +21,7 @@ def create(controller, token):
     app = Flask(__name__, static_folder=str(ROOT / "web"), static_url_path="")
     app.config["MAX_CONTENT_LENGTH"] = 65536
     monitor = Monitor()
+    names = PeerNames(controller.file.parent / "peer-domains.json")
     sessions = {}
     failures = collections.defaultdict(list)
     lock = threading.Lock()
@@ -117,6 +119,19 @@ def create(controller, token):
         try:
             if op == "connections":
                 return jsonify(monitor.read(controller.state))
+            if op == "peer-names":
+                return jsonify(names=names.get(monitor, controller.state, body))
+            if op == "map-host":
+                # Optional operator-provided public IP, resolved entirely offline.
+                path = controller.file.parent / "map-ip"
+                try:
+                    address = str(ipaddress.ip_address(path.read_text().strip()))
+                    pin = monitor.locate(address)
+                    if pin:
+                        return jsonify(**pin, checked=int(path.stat().st_mtime))
+                except (OSError, ValueError):
+                    pass
+                return jsonify({})
             if op == "verify":
                 return jsonify(verify.check(controller, body.get("name")))
             if op == "history":
