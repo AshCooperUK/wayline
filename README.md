@@ -1,10 +1,12 @@
 # Wayline
 
-A dark, self-hosted dashboard for routing Docker applications through independent WireGuard tunnels. Built for CasaOS and regular Linux Docker Engine. Version 0.7.2 is a test build.
+A dark, self-hosted dashboard for routing Docker applications through independent WireGuard tunnels. Built for CasaOS and regular Linux Docker Engine. Version 0.7.2 adds the live network map, route-aware peer names, application groups, notifications and local app links with strict startup.
+
+Docker image `ghcr.io/ashcooperuk/wayline:0.7.2` is also available as `ghcr.io/ashcooperuk/wayline:latest`. To upgrade, back up your data, pull the image and recreate your existing container with the same settings and data mount. Run only one instance per Docker host.
 
 **Try the interface first.** Open `web/index.html` directly in a desktop browser. The file version uses simulated data in memory. The HTTPS dashboard talks to Docker. Never paste real keys into the demo.
 
-## Allow local app communication (0.7.2 test)
+## Allow local app communication
 
 Choose **Network access** on a stack, or open an app’s details and select **Network access**. Turn on **Allow local app communication** to keep the suggested connections local. Expand **Choose local apps** to review each source and destination, adjust the checkboxes and save. Turn the switch off to suspend the exceptions while remembering your choices.
 
@@ -15,7 +17,7 @@ Choose **Network access** on a stack, or open an app’s details and select **Ne
 - Docker apps created with networking disabled can call selected published ports. They have no original bridge for service discovery. Host networking, shared network namespaces and unsupported services stay excluded. A direct app continues to follow Docker’s normal networking.
 - Settings are stored in `/data/app-links.json`. Wayline refreshes addresses from Docker. Compose replacements must match the name, project, service, replica and image repository. Standalone apps without stable Compose metadata require reselection after replacement. Unavailable targets remain inactive.
 
-## Network map and live connections (test)
+## Network map and live connections
 
 Open **Network** to see which apps have active connections. Select a VPN, app or location to narrow the list. Search for a city, address or port. Select a connection to locate its public peer, zoom and pan the map, or pause updates to inspect a busy list. Dragging an eligible app onto a VPN opens the route dialog for review. The route only changes when you confirm.
 
@@ -43,7 +45,7 @@ Open the bell to see current application issues and mark them read. Stopped cont
 
 Dismiss hides an issue without changing its route or Guard. Expand Dismissed to restore it. The single administrator's read and dismissal choices persist in /data/notifications.json across browsers and restarts. Wayline clears resolved incidents on the next successful scan. A recurrence after an observed recovery gets a new notification.
 
-**Automatic restore (0.6.1 test)** runs on every Docker scan. Wayline stores the enrolled container ID, image repository and Compose labels in /data/recovery.json. Keep the data volume. A replacement must use the same repository (tags and digest pins can change), compatible network mode and matching Compose project, service and replica labels. Standalone containers must keep their name. A unique Compose replica can also change its generated name. An app group or matching display name alone never authorises access. Treat control of Docker and its labels as trusted.
+**Automatic restore** runs on every Docker scan. Wayline stores the enrolled container ID, image repository and Compose labels in /data/recovery.json. Keep the data volume. A replacement must use the same repository (tags and digest pins can change), compatible network mode and matching Compose project, service and replica labels. Standalone containers must keep their name. A unique Compose replica can also change its generated name. An app group or matching display name alone never authorises access. Treat control of Docker and its labels as trusted.
 
 During an update Wayline pauses inbound access and keeps known settings for 24 hours. Once the old ID is gone and the replacement matches, it rebinds the primary VPN, backup, Guard, inbound rules and local ports with their original addresses, source limits and on/off choices. Strict startup is re-enrolled using the replacement’s networks. See Activity for recovery events. With a different repository or conflicting identity, automatic transfer pauses. Confirm the app before reconfiguring it.
 
@@ -135,7 +137,7 @@ Add up to 16 profiles. The first is the default for new routes and upgrades. Ope
 
 Automatic failover is off until a different backup is chosen for an app. With failover enabled Guard is required. A setup error, a missing first handshake after 30 seconds or a handshake older than 190 seconds selects a connected backup. A fresh primary handshake restores the primary route. Both paths can interrupt existing connections. Manually pausing a primary blocks guarded traffic. A provider that still handshakes during an internet outage may not trigger failover.
 
-## Application groups and home network access (0.6.0 test)
+## Application groups and home network access
 
 Open **Overview → Applications → Network access** on a stack, or open an app and choose **Network access**. Check that the detected address belongs to your home network. Switch on a recognised service to share it with that network. Changes apply immediately. Already published Docker ports stay under their existing owner. Their presence does not confirm reachability or access permissions.
 
@@ -192,7 +194,7 @@ This forwards incoming IPv4 TCP and UDP traffic addressed to that WireGuard inte
 
 The dashboard loads HTTPS icons from CasaOS Docker labels in your browser. Missing or unreachable icons use local artwork. Icon hosts can see the browser’s IP.
 
-## VPN health in the 0.5.0 test build
+## VPN health
 
 On WireGuard, each profile has Health, Apps, Ports and Manage controls. Apps shows primary and backup assignments. Choose an app and review the route before saving. Moving a two-way app to another VPN clears its old inbound access.
 
