@@ -16,13 +16,13 @@
   "title": "Wayline",
   "base_url": "https://raw.githubusercontent.com/AshCooperUK/wayline/main/dist",
   "id": "uk.ashcooper.wayline",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "categories": [
     "network"
   ],
   "min_memory": 0,
   "min_image_size": {
-    "amd64": 117152625,
-    "arm64": 116834291
+    "amd64": 117153829,
+    "arm64": 116835691
   }
 }
