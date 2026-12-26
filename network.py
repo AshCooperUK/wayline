@@ -383,6 +383,7 @@ class Link:
         run(["ip", "rule", "add", "pref", "11876", "iif", self.dev, "lookup", table(dev)])
         self.inner(["ip", "addr", "add", client + "/30", "dev", DEV])
         self.inner(["ip", "link", "set", DEV, "mtu", mtu, "up"])
+        self.inner([sys.executable, str(Path(__file__).with_name("reverse_path.py"))])
         self.inner(["ip", "route", "replace", "default", "via", gateway, "dev", DEV, "table", TABLE])
         self.inner(["ip", "rule", "add", *route_args()])
         if strict or not self.inner(["ip","route","show","default"]).strip():

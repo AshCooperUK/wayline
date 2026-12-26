@@ -1,8 +1,8 @@
 # Wayline
 
-A dark, self-hosted dashboard for routing Docker applications through independent WireGuard tunnels. Built for CasaOS and regular Linux Docker Engine. Version 0.7.2 adds the live network map, route-aware peer names, application groups, notifications and local app links with strict startup.
+A dark, self-hosted dashboard for routing Docker applications through independent WireGuard tunnels. Built for CasaOS and regular Linux Docker Engine. Version 0.7.3 fixes dropped DNS and web replies in apps with strict IPv4 reverse-path filtering. When Wayline creates or rebuilds an app’s VPN link, it switches effective strict filtering to loose filtering on `wltun0` alone. VPN Guard, host settings and other interfaces stay unchanged.
 
-Docker image `ghcr.io/ashcooperuk/wayline:0.7.2` is also available as `ghcr.io/ashcooperuk/wayline:latest`. To upgrade, back up your data, pull the image and recreate your existing container with the same settings and data mount. Run only one instance per Docker host.
+Docker image `ghcr.io/ashcooperuk/wayline:0.7.3` is also available as `ghcr.io/ashcooperuk/wayline:latest`. To upgrade, back up your data, pull the image and recreate your existing container with the same settings and data mount. Run only one instance per Docker host.
 
 **Try the interface first.** Open `web/index.html` directly in a desktop browser. The file version uses simulated data in memory. The HTTPS dashboard talks to Docker. Never paste real keys into the demo.
 
