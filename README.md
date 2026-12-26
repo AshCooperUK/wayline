@@ -79,7 +79,7 @@ After installation, open Wayline from your dashboard and use the token printed b
 docker exec wayline cat /data/admin-token
 ```
 
-Only install one Wayline instance. The community listing in [Apps/Wayline](Apps/Wayline/docker-compose.yml) targets `ghcr.io/ashcooperuk/wayline:0.3.2`. The store publishes HTTPS port 8787 on all interfaces. Restrict it to a trusted LAN. It stores data at `/DATA/AppData/wayline`. The source installation uses a separate named volume. Avoid switching installations without migrating data. Check required capabilities and mounts on your host.
+Only install one Wayline instance. The community listing in [Apps/Wayline](Apps/Wayline/docker-compose.yml) targets `ghcr.io/ashcooperuk/wayline:0.7.2`. The store publishes HTTPS port 8787 on all interfaces. Restrict it to a trusted LAN. It stores data at `/DATA/AppData/wayline`. The source installation uses a separate named volume. Avoid switching installations without migrating data. Check required capabilities and mounts on your host.
 
 ## Install on a CasaOS server
 

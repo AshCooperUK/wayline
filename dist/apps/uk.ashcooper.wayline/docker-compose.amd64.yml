@@ -1,7 +1,7 @@
 name: wayline
 services:
   wayline:
-    image: ghcr.io/ashcooperuk/wayline:0.3.2@sha256:ce0afd6b0a605a0e717c379197c0dd2f12a50e0a85ebf615be1a1206b0c4bc10
+    image: ghcr.io/ashcooperuk/wayline:0.7.2@sha256:3c48fd94cf3d9c39205dc19fd3c3bae767e1dea47b42cb972154333cd8d2e00f
     container_name: wayline
     restart: unless-stopped
     labels:
@@ -30,7 +30,7 @@ x-casaos:
   main: wayline
   id: uk.ashcooper.wayline
   icon: https://raw.githubusercontent.com/AshCooperUK/wayline/main/dist/apps/uk.ashcooper.wayline/assets/icon.svg
-  version: "0.3.2"
+  version: "0.7.2"
   title:
     en_US: Wayline
   scheme: https
